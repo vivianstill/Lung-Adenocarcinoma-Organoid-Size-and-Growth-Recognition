@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: "Please cite the software version and, if used, the pretrained model described in THIRD_PARTY.md."
+title: "Weixu (微序) — Seven-frame organoid tracking and diameter measurement"
+type: software
+authors:
+  - name: "Weixu contributors"
+version: "3.8.0"
+repository-code: "https://github.com/vivianstill/Weixu"
+license: MIT
+keywords:
+  - organoids
+  - microscopy
+  - tracking
+  - image analysis
+  - StarDist

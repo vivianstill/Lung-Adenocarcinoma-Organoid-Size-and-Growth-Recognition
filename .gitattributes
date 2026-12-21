@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.onnx binary
+*.wasm binary
+*.png binary
+vendor/* -text linguist-vendored
+licenses/*.txt -text linguist-vendored
+models/*.onnx linguist-vendored

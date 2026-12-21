@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; worker-src blob:; connect-src blob:; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'unsafe-inline'; img-src data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>微序 Weixu 3.8 · 类器官七时点追踪</title>
+<style>
+@@CSS@@
+</style></head>
+<body>
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg"><symbol id="import" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M3 14v5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5"/></symbol>
+<symbol id="folder" viewBox="0 0 24 24"><path d="M3 19V5a1 1 0 0 1 1-1h6l3 3h7a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM3 10h18"/></symbol>
+<symbol id="cross" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></symbol>
+<symbol id="pics" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m3 18 5-4 3 2 5-5 5 6"/></symbol></svg>
+<nav><div class="navbody spread"><div class="flex"><svg viewBox="0 0 40 40" class="brandicon"><rect width="40" height="40" rx="11" fill="#076b60"/><g fill="none" stroke="white" stroke-width="1.6"><circle cx="20" cy="20" r="12"/><circle cx="17" cy="17" r="4"/><circle cx="24" cy="24" r="3"/></g><circle cx="25" cy="14" r="2.3" fill="#9cffe0"/><circle cx="14" cy="25" r="1.9" fill="#9cffe0"/></svg><span class="brand">微序</span><span class="vl"></span><span class="navtitle">Weixu 3.8 · 类器官七时点追踪</span></div>
+<div class="flex"><span class="local">本地运行 · 图像不上传</span><span class="vl"></span><button class="txt" id="how">使用说明</button></div></div></nav>
+<main id="workspace">
+<section class="panel" id="x7">
+<div class="spread"><div class="flex"><span class="num">7</span><h2>七图追踪　定位与轮廓复核</h2></div>
+<button class="main" id="xPick">选择七张纯裁图</button><input id="xFiles" type="file" accept=".png" multiple hidden></div>
+<div class="helper">选择同一视野的七张 PNG 纯裁图，按文件名排序后逐帧核对顺序和标定。各帧可以有不同采样间距，须覆盖相同物理范围。<br>处理 TIFF、拼接大图、批量文件或手动描边，请使用下方的常规与拼接模块。</div>
+<div class="helper" style="background:#fff7e8;padding:10px 14px;border-left:3px solid #b67b28"><b>位置 I、II 只表示同一位置可追踪。</b> 同一大团的边缘也能稳定匹配，不能据此认定为独立类器官。请在七帧原位图上逐日检查完整外缘。Q3 只供复核，不生成单体图或曲线。</div>
+<div id="xGrid" class="grid7"></div>
+<div class="group">
+<label>测量方式　<select id="xMethod"><option value="outer">独立外缘 · 拟合圆径</option><option value="star">StarDist · 面积等效径</option></select></label><label>显示与导出　<select id="xFilter"><option value="complete">七日可读 · 增减均保留</option><option value="priority">优先核对 · I + Q1</option><option value="strict">仅六段严格递增</option><option value="review">全部已定位 · 含 Q3</option></select></label>
+<label>裁图边长　<input id="xSide" style="width:78px" type="number" step="1" min="150" max="2000" value="500"> µm</label>
+<label>优先导出　<input id="xTop" style="width:65px" type="number" step="1" min="1" max="100" value="10"> 名</label>
+<button id="xGo" disabled class="main">定位并测量七张图</button><button id="xSave" disabled>导出入选图与全轨迹 ZIP</button>
+</div>
+<div class="stat7" id="xInfo" role="status">两种测量方式各自运行，切换前请先导出。默认保留上升、持平和下降，选择筛选模式时不改变任何测量。</div>
+<div id="xResult"></div>
+<details><summary>位置分级、轮廓分级与导出说明</summary><p class="helper">位置 I 需七帧连续、中心纹理相符、局部区通过和六对双向匹配，并有至少 4 对邻域支持。II 通过这些定位要求，但邻域支持较少。III 含定位不足和重复轨迹，不给出尺寸。请核对原位、相邻目标及焦面。<br>轮廓 Q1 为七帧可读且无软件提醒，Q2 含轮廓、对焦或突变提醒，Q3 含低清晰度、缺读、双层待核或截断，须复核。Q3 仅在「全部已定位」中展示，其读数仅用于诊断。位置与轮廓等级分别评估。<br>按七日清晰度排序。默认保留 Q1、Q2，严格递增选项需额外满足六段均增加。切换显示模式时沿用原测量。优先导出数限制图像，逐帧表始终保存所有记录。<br>只接收 8 位非透明 PNG。配准使用共同采样，第二次在去除慢变背景的局部对比副本上寻找补充位置。所有测量回到原像素。裁图不补边、不旋转和不插值。曲线按拍摄次序等距，缺测断线。相邻变化为两次之比减一，折合 24 小时按真实时差换算。下方常规与拼接模块和顶部模块分别运行。</p></details>
+</section>
+
+
+<section id="stage" class="panel">
+<div class="spread"><div class="flex"><span class="num">01</span><h2 id="stageTitle">导入同一视野的 7 张照片</h2></div><div class="group"><small id="example">可逐张添加　·　可批量处理</small><button class="sm" id="modify" hidden>查看输入</button><button class="sm" id="clear" hidden>重新导入</button></div></div>
+<div class="flex modes"><div class="group"><button id="normalMode" class="chosen" aria-pressed="true">常规照片</button><button id="largeMode" aria-pressed="false">拼接大图</button></div><small id="modeInfo">常规 4× / 10× 明场照片或 PPTX</small></div>
+<div id="bigPanel" hidden>
+ <div class="flex bigTools">
+ <label>定位方式　<select id="regionMode"><option value="auto">自动找共同视野</option><option value="pin">首图指定多个区域</option><option value="manual">逐日定位同一区域</option></select></label>
+ <label id="capLabel">最多精查　<select id="maxFields"><option value="2">2 区</option><option value="6">6 区</option><option value="12" selected>12 区</option><option value="24">24 区</option><option value="32">32 区</option></select></label>
+ <button class="sm" id="showScene">查看大图</button><button class="sm" id="clearPins" hidden>清除选点</button>
+ <button id="reviseScene" hidden class="sm">重新选区</button><small id="pinHint"></small></div>
+ <div id="sceneView" hidden>
+  <div class="spread"><div class="group"><label>预览　<select id="dayPick" aria-label="切换拼接图日期"></select></label><b id="sceneHead"></b></div><small id="sceneInfo"></small></div>
+  <canvas id="sceneMap" width="800" height="300" aria-label="拼接图缩略图及定位范围"></canvas>
+  <div class="flex" id="sceneChips"></div>
+ </div>
+</div>
+
+<div id="staging">
+<div class="subtitle muted" id="intro">按 Day 1 到 Day 7 逐张添加，或一次多选 7 张。各组分别追踪，合格球可合并排名。</div>
+<div class="drop" id="drop">
+<div class="symbol"><svg data-i="pics"></svg></div><h2 id="dropTitle">将图片或 PPTX 拖到这里</h2>
+<span class="muted" id="dropHint">支持 TIFF、PNG、JPG、BMP、WebP 及规则排版的 PPTX</span>
+<div class="group"><button class="main" id="select"><svg data-i="import"></svg><span id="selectText">选择照片或 PPTX</span></button><button id="folderBtn"><svg data-i="folder"></svg>批量导入文件夹</button></div></div>
+<div id="stagedbar" class="spread" hidden><div class="group"><button id="more" class="sm">＋ 添加照片</button><button id="sortNames" class="sm">按文件名排序</button><button id="sortDates" class="sm">按拍摄时间排序</button></div><small>用左右箭头调整日期，点击照片可替换</small></div>
+<div id="slots"></div><div id="batchStage" hidden></div>
+</div></section>
+<section class="panel" id="setup">
+<div class="controls"><span class="num" style="align-self:center">02</span>
+<div class="ctrl"><span>取前 N 名</span><div class="ctl"><input type="number" min="1" step="1" max="100" id="amount" value="10" aria-label="保留数量"><button data-n="1">1</button><button data-n="5">5</button><button data-n="10" class="chosen">10</button></div></div>
+<label class="ctrl"><span>选择范围</span><select id="scope"><option value="global">全批合并排名</option><option value="each">每组各取前 N</option></select></label>
+<div class="ctrl"><span>出图边长 <small>1000–2000</small></span><div class="ctl"><input type="number" list="sizes" id="side" min="1000" max="2000" step="1" value="1000" aria-label="裁图边长"><label for="side">µm</label><datalist id="sizes"><option value="1000"></option><option value="1500"></option><option value="2000"></option></datalist></div></div>
+<label class="ctrl"><span>标尺</span><select id="ruler"><option value="100">100 µm</option><option value="200">200 µm</option><option value="500">500 µm</option><option value="50">50 µm</option><option value="0">不添加</option></select></label>
+<label class="ctrl"><span>直径算法</span><select id="diameterMethod" autocomplete="off" title="切换时重新测量自动结果，保留手描轮廓和人工排除"><option value="star" selected>StarDist 深度学习</option><option value="outer">独立外缘拟合</option></select></label>
+<button class="main" id="run" disabled><svg data-i="cross"></svg><span id="runText">分析 7 天</span></button>
+</div>
+<div class="explain"><b>七次直径严格递增</b>　按原图测量，出图边长影响筛选和排名。低清晰度、缺测、持平或下降均不入选。疑似双层边缘先复核。合格目标按清晰度取前 N 名。</div><div class="explain" id="outerGuide" hidden><b>独立外缘拟合只给出圆径</b>　适合近圆且独立的目标。长椭圆、分叶、出芽或凹陷请核对分割或手描。橙色提示需复核，不会改写读数。</div><details id="advanced"><summary>标定、边界和导出设置</summary><div class="group adv">
+<label>无标定时使用 <input type="number" id="fallback" min="0.001" step="any" style="width:108px" placeholder="µm/像素"></label>
+<button id="calc" class="sm">按已知标尺换算</button>
+<label>StarDist 推理缩放 <select id="mag"><option value="1">1 × 原始像素</option><option value="0.5">0.5 × 较大目标</option><option value="0.25">0.25 × 大目标</option></select></label><label>边界 <select id="edge"><option value="skip">超界转待复核</option><option value="pad">居中并透明补边</option></select></label>
+<label><input type="checkbox" id="zexport" checked>导出局部视野和定位图</label><label><input type="checkbox" id="publication" checked>原位深 TIFF 与双排 SVG</label><label><input type="checkbox" id="plain" checked>同时保留原始裁图 PNG</label>
+<label><input type="checkbox" id="sheet" checked>七日拼图</label></div>
+<small>推理缩放对整批应用，不改变物理标定。修改后会重新核查自动测量结果。优先使用 OME 的实际像素尺寸。手动标定仅用于缺失标定的照片，须确保同一组的相机设置与倍率一致。边界不足时绝不移动目标或拉伸图像。</small></details>
+<div id="sequenceNote" class="note" role="status" hidden></div>
+<div id="note" hidden></div>
+<div id="apply" class="apply" hidden><div class="spread"><span id="settingsHint"></span><button id="measure" hidden>继续核查</button></div>
+<div class="group exports auditTools"><b>核查留档</b><button id="reviewBook">原图复核册</button><button id="allPoints" title="每条初始轨迹每个时点一行，含未通过、未定位和未测">全轨迹 CSV</button><button id="historyCsv">人工日志</button><button id="auditBundle" title="所有核查表、操作记录与核查轮廓，无入选目标也能保存">复核数据 ZIP</button><button id="inputAudit">视野与时间 CSV</button><button id="audit">增长与对焦核查 CSV</button></div>
+<div class="group exports"><b>入选出图</b><select id="figureFormat" aria-label="图片格式"><option value="dualpng">PNG · 双排七日对照</option><option value="dualsvg">SVG · 双排七日对照</option><option value="frame">PNG · 标尺和识别框</option><option value="raw">PNG · 无新增标注</option><option value="tif">OME-TIFF · 原位深</option></select><button id="exportFigures">导出所选图片</button><button id="scoreExport">导出排名</button><button id="excel">图文 Excel</button><button id="saveView">导出当前视野</button><button id="save" class="main"><svg data-i="down"></svg>批量导出 ZIP</button></div></div>
+</section>
+<section id="results" class="panel" hidden>
+<div id="tabs"></div><div class="spread"><div><h2 id="fieldName"></h2><div id="fieldInfo" class="muted" style="font-size:13px"></div></div>
+<div class="group"><label id="personalBox">本组取前 <input type="number" id="personal" min="1" step="1" max="100" style="width:68px"> 名</label><button id="addTarget">＋ 手动指定</button></div></div>
+<div id="attention" class="note" hidden></div>
+<div id="reviewEntry" class="group" style="margin-top:12px" hidden><button id="reviewNow" class="main">查看待复核</button><small id="reviewGuide"></small></div>
+<details id="ledger" hidden style="margin:12px 0"><summary style="color:#075d55;font-weight:600;cursor:pointer">核查七次直径与排除原因 · 含未入选的复核记录</summary>
+<p style="font-size:12px;margin:6px 0;color:#47625e">单位 µm。橙色表示下降、持平、缺测或轮廓提醒。⚠ 表示建议复核轮廓，* 表示该次清晰度低。按未舍入数值比较，点击数值可核对原图，排除原因不等于失焦诊断。</p>
+<div style="max-height:330px;overflow:auto;border:1px solid #dbe6e3;border-radius:8px"><table><thead><tr><th>视野及目标</th><th>Day 1</th><th>Day 2</th><th>Day 3</th><th>Day 4</th><th>Day 5</th><th>Day 6</th><th>Day 7</th><th style="width:260px">筛选结果</th></tr></thead><tbody id="qcRows"></tbody></table></div></details>
+<div class="spread metrics"><div id="switcher"><button class="sm active" id="complete">完整序列</button><button class="sm" id="partial">待复核</button></div>
+<div class="group"><label><input id="bound" type="checkbox" checked>显示轮廓</label><select id="zoneFilter" aria-label="查看指定局部区"></select><button id="zoneToggle" class="sm">看局部视野</button><button class="sm" id="thumbToggle">查看完整裁图</button><button id="showAll" class="sm">显示其余候选</button></div></div>
+<div id="tableWrap"><table><thead id="head"></thead><tbody id="rows"></tbody></table><div id="emptyResult" hidden></div></div>
+<div class="spread" style="padding-top:12px"><small id="legend">放大预览仅用于核对中心，导出使用设定边长。分值用于相对排序，不代表准确率。</small><button class="txt sm" id="resetSelect">恢复前 N 名</button></div>
+</section>
+<div class="spread foot"><span>同一行追踪一个球。若合格球不足 N 个，不用低分或缺帧目标补足。</span><span>微序 3.8 · StarDist / 独立外缘拟合　·　离线单文件版</span></div>
+</main>
+<input type="file" hidden id="files" multiple accept=".tif,.tiff,.jpg,.jpeg,.png,.bmp,.webp,.pptx"><input type="file" hidden id="folderInput" webkitdirectory multiple>
+<div id="status" hidden><div class="panel waitbox"><h2 id="busyTitle">正在分析</h2><div class="progress"><i id="bar"></i></div><div class="spread"><small id="progressMsg"></small><button id="cancel" class="sm">取消</button></div></div></div>
+<div id="editor" class="shade" hidden><div class="panel modal">
+<div class="spread"><h2 id="editTitle"></h2><div class="group"><button id="prev" class="sm">上一天</button><button id="next" class="sm">下一天</button><button id="closeEdit" class="txt">关闭 ✕</button></div></div>
+<p class="muted" id="editText" style="margin:7px 0 11px"></p>
+<div class="editbody"><div><div class="spread"><h3>原始视野</h3><small id="coords"></small></div><canvas id="field"></canvas></div>
+<div><div class="spread"><h3>居中裁图</h3><small id="cutInfo"></small></div><canvas id="cut"></canvas><div class="group"><button class="sm" id="paint">手描轮廓</button><button class="sm" id="autoSeg">重新分割</button><button class="sm" id="skipSize">不计直径</button><button class="sm" id="scaleEdit">放大核对</button></div><small id="segInfo"></small><div class="flex refbox" id="reference"><canvas id="ref"></canvas><div id="refText"></div></div></div></div>
+<div class="spread apply"><div class="group"><button id="revert">还原自动位置</button><button id="skip">排除此帧</button></div><div class="group"><button id="exportOne">下载直径图</button><button class="main" id="confirmPoint">确认位置</button></div></div>
+</div></div>
+<div id="help" class="shade" hidden><div class="panel modal"><div class="spread"><h2>如何追踪 7 天的同一类器官</h2><button id="closeHelp" class="txt">关闭 ✕</button></div><h3>七图追踪</h3><p>顶部模块使用七张同视野 PNG，逐帧填写标定，默认以独立外缘测量并保留可读的上升、持平与下降序列。切换算法会清除当前结果，请先导出。位置等级不能证明是同一单体，使用前请逐帧核对。具体条件见顶部的分级说明。</p><h3>常规照片和拼接大图</h3><p>下列说明适用于下方的独立模块，默认使用 StarDist 并筛选严格递增的序列。</p>
+<h3>3.8　测量与选图分开</h3><p>分析窗以原图追踪点为中心，基准边长 1,000 µm，按目标大小扩展，并受原图边界和 6,000 像素上限约束。保持原图、位置、标定、缩放及算法不变时，改出图边长不会改变同一目标的测量。完整出图、补边条件和进入选图的名单仍可变化。拼接图重新选区后请重新核对目标身份。</p>
+<p>检测到疑似双层边缘时软件保留读数并暂停该轨迹的自动入选。点击读数，放大查看整圈。确认边界可靠后再确认本帧，也可手描或不计直径。双层提醒不能发现所有错误，拟合圆径与手描等效径需分开解释。方向键从黄色追踪点微调。请勿根据是否递增来修订轮廓。</p>
+<p>即使没有入选目标，也能导出“复核数据 ZIP”。内含全轨迹逐帧表、人工日志、核查轮廓及时间表。未定位、重复候选、未测和仅复核记录不能当作独立样本。时间来自源文件，各次间隔可能不同。人工日志只在本次分析期间保存，关闭前务必导出。重叠像素已从 StarDist 计数扣除，核查轮廓 JSON 中的 maskRLE 可复算计量区域。入选目标如有扣除，图文结果 ZIP 额外提供二值掩膜及扣除位置。</p><h3>1　整理照片</h3><p>每组使用同一孔、同一视野、同一物镜和分辨率的 7 张明场照片。依次加入 Day 1 到 Day 7，或一次选中 7 张再核对顺序。一次多选按文件名的数字顺序排，逐次加入保留输入顺序。可通过拍摄时间重排。Day 1 到 Day 7 由输入顺序定义。可识别的 Day 标签重复、缺号、倒序或已知采集时间逆序时，先核实再确认。软件不会根据标签或拍摄时间自行改序。同日多次拍摄请查实际小时数。换图或改顺序后需重新分析。</p>
+<p>多个视野请用一个总文件夹，每个子文件夹存一个视野的 7 张照片。规则网格 PPTX 可直接读入，时间标题在左侧时按列分组，其他情况按行分组。取内嵌原图，不应用幻灯片裁切或旋转。先核对分组。</p>
+<h3>拼接大图</h3><p>每次导入同一孔已拼好的七张图。先检查全图的位移和角度，再核实重叠窗口里的纹理，按原像素读取局部区域。可在首图指定多个区域，或逐日点同一处地标。自动模式在共同视野中择优精查，越界目标转待复核，不用局部视野的空白补边。通过“重新选区”可沿用七张大图。前 N 名仅针对实际精查范围。重叠窗口的同球不重复进入自动排名。人工排除后，其他窗口内在排除帧及总计至少五帧中心接近的同球一并转待复核。接近指中心距离小于两者较小追踪半径的 55%。这是防止重复入选的经验规则，密集区域请人工核对。分块 TIFF / BigTIFF 优先，读取首页，无标定时填写拼接完成后的 µm/像素。同批不要混用 4× 与 10×。批量文件夹和 PPTX 用常规模式。</p>
+<h3>原图与排版</h3><p>双排图上排为统一视野，下排为统一倍率的中心放大图。PNG 和 SVG 的图格、标尺与读数对应一致。无新增标注 PNG、标尺与识别框 PNG、原位深 OME-TIFF 可分日打包。全分辨率裁图仅移动裁剪窗口，保留整数像素，不旋转或增强。对于多球选图，ZIP 接近 4 GB 时请分批导出。请保留设备原文件，投稿前核对轮廓和标定。</p>
+<h3>2　校准与筛选</h3><p>读取 OME-TIFF 的 PhysicalSizeX/Y，忽略打印 DPI。缺少标定时，可输入显微镜给出的 µm/像素，或用标尺实际长度除以图上像素长度。不要只根据物镜倍数估算。16 位 TIFF 在分析和 PNG 预览中按全量程映射到 8 位。原位深 TIFF 独立从源文件裁剪。多页只读首页。请保存原始文件。</p>
+<p>软件估计每组图像的平移和小角度旋转，核对重叠区域在相邻时间点及首图中的结构一致性。以首、中、末时间点初查，再从全部七次分别起追补查独立目标。补充目标须有至少三个起点支持并通过双向核对。通过局部匹配、反向回查、中心结构比对和轨迹去重，每球只分配到一个局部区。常规模式会拦截七张分析图均相同的重复组。不同文件夹之间部分重合的目标仍需人工排重，同一组拼接大图的重叠区自动排重。</p>
+<h3>3　对焦与连续增长筛选</h3>
+<p>以实测直径逐次严格增大为选图条件。先配准、核对同球、排除重复，再逐帧测量全部完整候选。按所选算法或人工描边的未舍入直径比较相邻六次，任一次下降、持平或缺测即排除整条。同一球任一次清晰分低于 23 分或低于七次中位数的 60% 也排除。清晰分来自图像，阈值为工程筛查设置，无法测量焦平面。直径下降本身不能确定失焦。不插值补缺。追踪阶段排除明显贴连。疑似双层边缘时保留读数并暂停自动入选，须逐帧核实。其他轮廓提醒仍需对照原图。</p>
+<p>通过核查后再取前 N 名，数量不足时允许零入选。点“增长与对焦核查 CSV”导出完整候选及另列的复核记录、原图坐标、七次读数和排除原因。常规视野的额外复核记录须有至少五次可信定位，断点或未确认位置留空。裁窗越界时仅在原图内测量可见目标，默认禁止以越界图参加排名。复核册中的“参考外缘”沿 192 个方向计算，只用于复核。选择“独立外缘拟合”时，主测值由 128 个方向单独拟合，两者不混用。点视野进入待复核，可检查轮廓与位置。只在有图像依据时修订。未入选读数只供核查，不会加入选图和统计。用增长趋势选图会产生选择偏倚，不可用于估计整组生长率。</p><h3>清晰度排名</h3>
+<p>仅七次都能定位和居中、通过局部区与边界检查、清晰度合格且直径严格递增的目标进入排名。多球贴连、明显失焦、局部区不稳定等情况保留在待复核区。点上方视野名称查看，必要时手动指定目标。人工修订同样需要通过七次核查。</p>
+<p>单帧清晰分来自原分辨率中心的多尺度梯度、边缘锐度、周向连续性和邻球干扰。七次分数从低到高排列，以 40% 的第 20 百分位数、25% 中位数、20% 最低分与 15% 均值加权。七次齐全时，第 20 百分位数在第二、三低分间线性插值。仅复核记录按已确认位置计算清晰分。七日清晰度优先严格按未舍入值降序，同分时参考相似度、干净度及局部一致度。分数仅供本批排序，在放大倍数、分辨率和曝光接近时更可比。</p>
+<p>全批合并排名只选总榜前 N 个。每组各取前 N 适用于需要保留不同实验条件的情况。调整 N 或选择范围会重新勾选。局部区筛选只影响浏览。“看局部视野”显示对齐后的周围结构，绿圈用于定位。移动中心后会按新中心重新核对，涉及改动的旧匹配误差留空。自动选择时会按更新后的榜单重新取前 N 名。手动勾选后保留自选名单，点击「恢复前 N 名」可回到自动选择。按清晰度筛出的结果用于选图时，请留意选择偏倚。</p>
+<h3>4　直径与生长</h3><p>“直径算法”应用于整批。切换后自动重测，保留追踪位置、手描轮廓和人工排除。请先导出要保留的结果。两种方法都使用添加标尺之前的像素，测量失败留空，不互相填补。</p><p><b>StarDist 深度学习（默认）</b>　使用 Kulkarni 等的 PDAC 模型分割中心目标，肺腺癌类器官可能存在跨组织误差。分割和手描均取投影等效圆直径 D = 2√(A/π)，A 为轮廓面积（µm²）。</p><p><b>独立外缘拟合</b>　从追踪中心出发，逐帧沿 128 个方向寻找由暗变亮的边缘，稳健拟合圆。直径 = 2 × 半径（像素）× 像素标定。适合边界清晰、近圆且独立的球体。失焦、光晕、贴连或不规则外形都可能产生偏差。若外缘信号不足、拟合偏离或触边，请检查原图。此模式不使用 StarDist 推理缩放。拟合支持比例指到拟合圆周的距离小于 4 像素的采样点占比。该比例不代表测量准确率。</p><p><b>如何判断圆是否合适</b>　圆径只能概括主体。长椭圆、分叶、出芽或内凹外缘请检查分割掩膜，必要时沿实际边界手描。比较前先规定突起是否属于目标。手描测得的是面积等效圆直径，避免只改个别时间点造成口径混用。</p><p>每条射线的径向绝对残差大于 max(1.5 px, 0.12 × 拟合半径)，亮度差低于 max(2, 0.2 × 亮度差中位数)，或最佳点位于搜索区间端点，记为异常方向。连续 12 个方向异常或第 90 百分位绝对残差超限时标记复核。阈值仅供提示，不能识别具体形态，也不改变直径和入选条件。相邻两次直径变化超过 25% 时，界面与核查记录会标出后一帧。缩小裁图或改标定如会截断已保存的手描轮廓，软件将保留原设置。</p><p>相对值为 D当天 ÷ D第1天 × 100%，净变化为相对值减去 100%。Day 1 缺失时，百分比留空。手动轮廓优先，数字精度不代表测量精度。</p><p>点击缩略图进入校正，放大核对后按住鼠标沿外缘描一圈，松开自动闭合，确认后保存。若中断核查，可点“继续核查”。黄色提示或粘连时请核对轮廓，可以标为不计直径。筛选连续可见的清晰目标可能造成选择偏倚。</p><h3>5　导出到电脑</h3><p>“导出所选图片”默认生成双排七日对照 PNG。上排统一全幅，下排以相同倍数放大各日中央区域，标尺根据各排显示倍率换算，图下列出直径和相对值。双排 PNG 为排版缩放图，双排 SVG 内嵌未缩放的裁图 PNG，识别框、轮廓、标尺和文字均为独立矢量元素。若需原始采样，请选无新增标注 PNG 或原位深 OME-TIFF。</p><p>“原图复核册”按视野显示局部原图，含未入选的核查记录。可开关主测轮廓与参考外缘。原图复核册不用于正式选图，原始 16 位样本请保留 TIFF。 “视野与时间 CSV”列出本批每个视野的七张输入，包括没有完整候选的视野。每张照片占一行，视野级计数在该视野七行中重复。未入选数等于未通过或待复核数加上合格未选数。按时刻计算间隔，无时区时按原钟面时间相减。未记录时刻或时区标注不一致时不推算。仅 TIFF 日期标签时，它可能是保存时间。请以实验记录为准。只有源文件明确记录的 OME 采集时刻会作为 AcquisitionDate 写入裁图。“导出排名”可保存全部合格候选的 CSV 排名，图文 Excel 的第六页“清晰度排名”列出总名次、组内和区内名次、每日得分及最弱时间点。ZIP 额外包含各组入选球的位置和局部视野七日对照。ID 在视野内有效，请结合视野编号使用。</p><p>默认每张图的中心定位到最近原始像素网格。边长按像素取整，标尺按实际标定绘制。原始裁图不旋转、不重采样，保留原有标注。1000–2000 µm 视野内可能仍有邻近类器官。若发现原红色标尺进入裁图，核对后再使用。可选透明补边，透明区没有原始显微信息。</p>
+<p>点“图文 Excel”，打开“七日图像”即可看到每个球的标注照片。点“批量导出 ZIP”可获得全分辨率直径 PNG、原始裁图、标尺与轮廓图、图文表格和坐标记录。点候选旁的“七日拼图”下载这一行，点某日照片可手绘修订或下载单张直径图。</p>
+<p>单图左上角为时点、视野编号和目标 ID，左下角为直径及相对值，右下角为标尺。青色为常规轮廓，橙色为需复核。待复核预览中，缺测帧的角框只标示位置。中心放大图使用独立标尺。Excel 内为压缩预览，图上数值保留一位小数，编辑工作簿时图片不会随公式变化。若修订轮廓，请在微序中确认本帧并重新导出。</p><p>仅导出已通过七次核查的目标。修改数量或选择范围会重选前 N 名。关闭页面前请导出，照片和修正不会上传或自动保存。</p><h3>模型与许可</h3><p>Kulkarni A, Ferreira N, Scodellaro R, Alves F. OrganoIDNetData, v1.0, <a target="_blank" rel="noreferrer" href="https://doi.org/10.5281/zenodo.10643410">Zenodo 10643410</a> · <a target="_blank" rel="noreferrer" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>。将原始 Keras 权重转为 ONNX，未重新训练。原始权重 SHA256 为 8f74fd1e209c5ef35045c409656d882575c659ae4a8bcf9b6631670c3e156e17。</p><p>StarDist 32 射线，步距 2，概率阈值 0.6355569184777367，NMS 0.3。按独立分析窗最大灰度归一化。浏览器版使用 ONNX Runtime Web 1.17.3 和本地实现的中心实例筛选。大图取带上下文的中心窗口推理。边缘、分块和后处理可能导致与原 Python 版本的差异。</p>
+<details><summary>开源许可与第三方声明</summary>
+<pre style="font-size:11px;white-space:pre-wrap">@@LICENSES@@</pre></details>
+</div></div>
+<div id="toast" hidden></div>
+<script id="runtime" type="application/octet-stream">@@WASM@@</script>
+<script id="network" type="application/octet-stream">@@ONNX@@</script>
+<script id="workerCode" type="application/octet-stream">@@WORKER@@</script>
+<script>
+@@MAIN@@
+</script></body></html>
