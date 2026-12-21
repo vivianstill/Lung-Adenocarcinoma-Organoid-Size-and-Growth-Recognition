@@ -11,7 +11,8 @@ const { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..');
 const app = pathToFileURL(path.join(root, 'dist', 'Weixu-3.8.0.html')).href;
 const days = ['01', '02', '03', '04', '06', '07', '08'];
-const images = days.map((_, i) => path.join(root, 'examples', `D${i + 1}.png`));
+const folder = process.argv[3] ? path.resolve(process.argv[3]) : path.join(root, 'examples');
+const images = days.map((_, i) => path.join(folder, `D${i + 1}.png`));
 
 async function exercise(page, output) {
   const files = page.locator('#xFiles');
@@ -79,14 +80,17 @@ async function exercise(page, output) {
     const status = await info.innerText();
     assert.match(status, method === 'outer' ? /外缘/ : /StarDist/);
     assert.ok(await save.isEnabled(), status);
-    assert.ok(await results.count() > 0, status);
-    const first = results.first();
-    assert.equal(await first.locator(':scope > .grid7 > .cell').count(), 7);
-    assert.ok(await first.locator('svg').isVisible(), 'Expected a selected trajectory with a chart');
-    if (method === 'outer') {
-      await first.locator('details summary').click();
-      assert.equal(await first.locator('details[open] canvas').count(), 14);
-      await first.screenshot({ path: path.join(output, 'preview.png'), animations: 'disabled' });
+    // Optional stress fixtures can yield no readable tracks. Keep the audit ZIP.
+    if (!process.argv[3]) assert.ok(await results.count() > 0, status);
+    if (await results.count() > 0) {
+      const first = results.first();
+      assert.equal(await first.locator(':scope > .grid7 > .cell').count(), 7);
+      assert.ok(await first.locator('svg').isVisible(), 'Expected a selected trajectory with a chart');
+      if (method === 'outer') {
+        await first.locator('details summary').click();
+        assert.equal(await first.locator('details[open] canvas').count(), 14);
+        await first.screenshot({ path: path.join(output, 'preview.png'), animations: 'disabled' });
+      }
     }
     const [download] = await Promise.all([
       page.waitForEvent('download', { timeout: 90_000 }),

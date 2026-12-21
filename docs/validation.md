@@ -37,9 +37,15 @@ python tests/check_exports.py test-output
 java "-Djava.awt.headless=true" -cp ij.jar tests/ImageJBaseline.java examples > test-output/imagej.csv
 python tests/check_exports.py test-output --imagej test-output/imagej.csv
 python tests/plot_errors.py test-output/comparison.csv test-output/errors.svg
+java "-Djava.awt.headless=true" -cp ij.jar tests/ImageJBaseline.java examples --fill-holes > test-output/filled.csv
+python tests/check_exports.py test-output --imagej test-output/filled.csv
+java "-Djava.awt.headless=true" -cp ij.jar tests/ImageJBaseline.java examples --subtract-background > test-output/corrected.csv
+python tests/check_exports.py test-output --imagej test-output/corrected.csv
 ```
 
 [Java 代码](../tests/ImageJBaseline.java)逐帧调用 ImageJ 全局 Otsu，选择暗前景。随后使用 [Analyze Particles](https://imagej.net/ij/docs/menus/analyze.html)，最小面积 100 px²，圆度 0–1，未做分水岭、填孔或边缘排除。按测得的面积计算等效圆直径。其他阈值、[分水岭设置](https://imagej.net/ij/docs/menus/process.html)或手描流程可能改变结果。
+
+实心圆在上述三种 ImageJ 设置下得到的质心和面积相同。[明腔与照明不均的测试](rings.md)进一步说明这些选项在其他场景中的影响。
 
 ## 这次核验覆盖了什么
 

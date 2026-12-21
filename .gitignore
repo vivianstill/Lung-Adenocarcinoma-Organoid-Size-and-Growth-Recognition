@@ -14,6 +14,7 @@ Thumbs.db
 *.zip
 *.csv
 !docs/synthetic.csv
+!docs/rings.csv
 *.log
 *.jar
 *.h5

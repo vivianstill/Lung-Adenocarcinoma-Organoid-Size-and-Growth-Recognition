@@ -44,7 +44,7 @@ def report(method, measurements):
           f" max absolute error={max(map(abs, errors)):.4f} um")
 
 
-def read_weixu(folder, method):
+def read_weixu(folder, method, images=EXAMPLES):
     with zipfile.ZipFile(folder / (method + ".zip")) as z:
         assert z.testzip() is None
         def table(name):
@@ -73,7 +73,7 @@ def read_weixu(folder, method):
         assert key not in by_object
         assert tracks.setdefault(track, key[1]) == key[1]
         assert row["轮廓级别"] in ("Q1", "Q2") and row["位置级别"] in ("I", "II")
-        assert row["输入SHA256"] == hashlib.sha256((EXAMPLES / f"D{day}.png").read_bytes()).hexdigest()
+        assert row["输入SHA256"] == hashlib.sha256((images / f"D{day}.png").read_bytes()).hexdigest()
         close(row["标定_um每px"], SCALE)
         m = geometry[track, day]
         radius = m["circle"]["r"] if method == "outer" else math.sqrt(m["pixels"] / math.pi)

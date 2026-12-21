@@ -1,8 +1,16 @@
 # Weixu · 微序
 
-**Track organoids across seven microscopy images of the same field and inspect the contour behind each 2D diameter.** Weixu runs locally in a desktop browser. The interface and exported column headings are in Chinese.
+**Measure near-spherical organoids across seven brightfield images of the same field.** Weixu tracks candidate positions and pairs each 2D diameter with its contour for review. It runs locally in a desktop browser. The interface and exported column headings are in Chinese.
 
 [Download](https://github.com/vivianstill/Weixu/releases/latest) · [中文](README.md) · [Model credits](THIRD_PARTY.md) · [Reproduction instructions](docs/validation.md)
+
+## Why the outer boundary matters
+
+A dark wall around a bright lumen can produce a ring-shaped threshold mask. Its area can decrease as the lumen expands even if the outside diameter stays fixed. Weixu finds local intensity transitions near the expected outer edge and fits a circle directly. This avoids choosing a whole-image threshold or tracing the wall by hand in each frame. Check the fit where halos, touching objects or buds create competing edges. The method assumes a nearly circular projection. A single image cannot establish 3D sphericity.
+
+![A synthetic ring with a nominal outside diameter of 100 micrometres](docs/ring.svg)
+
+For this 100 µm synthetic ring, ImageJ measured 82.86 µm from wall area alone and 99.43 µm with [Include Holes](https://imagej.net/ij/docs/menus/analyze.html). The outer fit returned 99.23 µm and the StarDist mask gave 85.85 µm. Under uneven illumination, global Otsu matched 28 of 70 object-time pairs. Background subtraction plus Include Holes restored all 70 matches. Weixu obtained 70 matches with unchanged settings. [Design and limitations](docs/rings.md) · [Matched measurements](docs/rings.csv)
 
 ## Run the example
 
