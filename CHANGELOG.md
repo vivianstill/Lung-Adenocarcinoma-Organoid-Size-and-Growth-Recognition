@@ -1,9 +1,13 @@
-# 版本记录
+# Release notes
+
+## 3.8.1
+
+- Adopted the name Lung Adenocarcinoma Organoid Size and Growth Recognition.
+- Localized the offline interface, reports, exported column names, examples and documentation to English. Use the English field names when automating exports from this version.
+- Retained the existing tracking, StarDist weights and robust circle fit. The software targets near-spherical LUAD organoids. The model was pretrained on PDAC organoids.
+- Included reproducible comparisons with ImageJ for solid disks, bright lumens and uneven illumination.
 
 ## 3.8.0
 
-首个开源打包版本，基于微序 3.8 芯片七日版。
-
-- 保留独立外缘拟合、StarDist 面积等效径、双通道定位及位置与轮廓分级。
-- 去除实验专属的图片指纹登记、拍摄时间、标定预填、样本编号与逐位置人工复核清单。公开版不会自动应用原实验的人工排除结论。全轨迹表保留三个空白复核栏以兼容旧表结构。
-- 将单文件拆成可读源码、固定模型与运行时，提供离线构建、模型参数核验、合成示例、浏览器测试与 ImageJ 对照。
+- Introduced the public seven-frame workflow, independent position and contour grading, StarDist and outer-edge diameter measurements.
+- Removed experiment-specific registrations, calibration presets and case review records from the distribution.

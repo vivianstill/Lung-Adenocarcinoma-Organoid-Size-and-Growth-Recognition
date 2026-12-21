@@ -44,59 +44,59 @@ def report(method, measurements):
           f" max absolute error={max(map(abs, errors)):.4f} um")
 
 
-def read_weixu(folder, method, images=EXAMPLES):
+def read_luad(folder, method, images=EXAMPLES):
     with zipfile.ZipFile(folder / (method + ".zip")) as z:
         assert z.testzip() is None
         def table(name):
             data = z.read(name).decode("utf-8-sig")
             return list(csv.DictReader(io.StringIO(data)))
 
-        params = json.loads(z.read("视野与参数.json"))
-        rows = table("全轨迹逐帧.csv")
-        selected = table("入选导出.csv")
-        contours = json.loads(z.read("轮廓与掩膜.json"))
+        params = json.loads(z.read("parameters.json"))
+        rows = table("all_tracks.csv")
+        selected = table("selected.csv")
+        contours = json.loads(z.read("contours.json"))
         assert params["method"] == method and params["display"] == "complete"
         assert params["located"] == params["exported"] == len(CIRCLES)
         assert len(rows) == 7 * params["tracks"]
-        assert [r for r in rows if r["图像导出"] == "是"] == selected
+        assert [r for r in rows if r["image_exported"] == "Yes"] == selected
         assert len(selected) == 7 * params["exported"]
-        assert all(not r["直径_um"] for r in rows if r["位置级别"] == "III")
-        for kind in ["纯裁图", "轮廓核对", "图外标尺", "视野定位预览"]:
+        assert all(not r["diameter_um"] for r in rows if r["position_grade"] == "III")
+        for kind in ["crops", "outlines", "scale_bars", "field_previews"]:
             assert sum(f"/{kind}/" in name for name in z.namelist()) == len(selected)
         assert sum(name.endswith(".svg") for name in z.namelist()) == params["exported"]
 
     geometry = {(q["track"], q["day"]): q["measurement"] for q in contours}
     by_object, positions, tracks = {}, {}, {}
     for row in selected:
-        track, day = row["局部ID"], int(row["时点"][1:])
-        key = match(day, row["跟踪中心X_px"], row["跟踪中心Y_px"])
+        track, day = row["track_id"], int(row["day"][1:])
+        key = match(day, row["center_x_px"], row["center_y_px"])
         assert key not in by_object
         assert tracks.setdefault(track, key[1]) == key[1]
-        assert row["轮廓级别"] in ("Q1", "Q2") and row["位置级别"] in ("I", "II")
-        assert row["输入SHA256"] == hashlib.sha256((images / f"D{day}.png").read_bytes()).hexdigest()
-        close(row["标定_um每px"], SCALE)
+        assert row["contour_grade"] in ("Q1", "Q2") and row["position_grade"] in ("I", "II")
+        assert row["input_sha256"] == hashlib.sha256((images / f"D{day}.png").read_bytes()).hexdigest()
+        close(row["calibration_um_per_px"], SCALE)
         m = geometry[track, day]
         radius = m["circle"]["r"] if method == "outer" else math.sqrt(m["pixels"] / math.pi)
         diameter = 2 * SCALE * radius
-        close(row["直径_um"], diameter)
-        positions[key] = (row["跟踪中心X_px"], row["跟踪中心Y_px"])
+        close(row["diameter_um"], diameter)
+        positions[key] = (row["center_x_px"], row["center_y_px"])
         by_object[key] = diameter
     for row in selected:
-        i = tracks[row["局部ID"]]
-        day = int(row["时点"][1:])
+        i = tracks[row["track_id"]]
+        day = int(row["day"][1:])
         diameter = by_object[day, i]
         pct = 100 * diameter / by_object[1, i]
-        close(row["相对D1_pct"], pct)
-        close(row["净增长_pct"], pct - 100)
+        close(row["relative_to_D1_pct"], pct)
+        close(row["net_change_pct"], pct - 100)
         if day == 1:
-            assert not any(row[k] for k in ("间隔_h", "相邻增长率_pct", "折合24h增长率_pct"))
+            assert not any(row[k] for k in ("interval_h", "change_pct", "change_per_24h_pct"))
             continue
         hours = 48 if day == 5 else 24
         previous = by_object[day - 1, i]
-        close(row["间隔_h"], hours)
-        close(row["相邻变化_um"], diameter - previous)
-        close(row["相邻增长率_pct"], 100 * (diameter / previous - 1))
-        close(row["折合24h增长率_pct"], 100 * ((diameter / previous)**(24 / hours) - 1))
+        close(row["interval_h"], hours)
+        close(row["change_um"], diameter - previous)
+        close(row["change_pct"], 100 * (diameter / previous - 1))
+        close(row["change_per_24h_pct"], 100 * ((diameter / previous)**(24 / hours) - 1))
     report(method, by_object)
     return positions, by_object
 
@@ -120,8 +120,8 @@ if __name__ == "__main__":
     parser.add_argument("folder", type=Path)
     parser.add_argument("--imagej", type=Path)
     args = parser.parse_args()
-    a, outer = read_weixu(args.folder, "outer")
-    b, star = read_weixu(args.folder, "star")
+    a, outer = read_luad(args.folder, "outer")
+    b, star = read_luad(args.folder, "star")
     assert a == b, "The same input must have the same tracking centres"
     if args.imagej:
         ij = read_imagej(args.imagej)

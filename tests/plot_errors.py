@@ -5,8 +5,8 @@ import sys
 from pathlib import Path
 
 methods = [("imagej_um", "ImageJ · Otsu", "#3267a4"),
-           ("outer_um", "Weixu · Outer edge", "#007868"),
-           ("stardist_um", "Weixu · StarDist", "#a44526")]
+           ("outer_um", "Outer-edge fit", "#007868"),
+           ("stardist_um", "StarDist", "#a44526")]
 
 
 def render(rows):

@@ -14,7 +14,7 @@ area_only = imagej(root / "imagej.csv")[0][1, 4]
 with_lumen = imagej(root / "filled.csv")[0][1, 4]
 for name in ("outer", "star"):
     with zipfile.ZipFile(root / (name + ".zip")) as data:
-        objects = json.loads(data.read("轮廓与掩膜.json"))
+        objects = json.loads(data.read("contours.json"))
     obj = next(o["measurement"] for o in objects if o["track"] == "T06" and o["day"] == 1)
     if name == "outer":
         fit = obj["circle"]
@@ -23,9 +23,9 @@ for name in ("outer", "star"):
         mask = obj
 
 svg = ['<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="374" viewBox="0 0 1120 374">',
-       '<title>同一个合成圆环的四种测量结果</title>',
+       '<title>Four measurements of a synthetic annulus</title>',
        '<rect width="1120" height="374" rx="16" fill="#f5f8fa"/>',
-       '<g font-family="Segoe UI,Microsoft YaHei,Noto Sans CJK SC,sans-serif">']
+       '<g font-family="Segoe UI,Arial,sans-serif">']
 
 
 def label(x, y, value, size, color="#153348", weight=400, anchor="middle"):
@@ -33,14 +33,14 @@ def label(x, y, value, size, color="#153348", weight=400, anchor="middle"):
                f'text-anchor="{anchor}">{value}</text>')
 
 
-label(26, 40, "同一个合成圆环，测到的是哪一圈？", 24, weight=650, anchor="start")
-label(1092, 39, "标称外径 100 µm    ·    腔径 55 µm", 18, "#42596b", anchor="end")
+label(26, 40, "Which boundary defines the diameter?", 24, weight=650, anchor="start")
+label(1092, 39, "Outer diameter 100 µm    ·    Lumen 55 µm", 18, "#42596b", anchor="end")
 colors = ["#3267a4", "#3267a4", "#007868", "#a44526"]
 for i, (method, metric, diameter) in enumerate([
-        ("ImageJ · 环壁面积", "不计入空腔", area_only),
-        ("ImageJ · 含腔面积", "启用 Include Holes", with_lumen),
-        ("微序 · 独立外缘", "外缘点拟合圆", 4*fit["r"]),
-        ("微序 · StarDist", "实例掩膜等效径", 4*math.sqrt(mask["pixels"]/math.pi))]):
+        ("ImageJ · Wall only", "Lumen excluded", area_only),
+        ("ImageJ · Whole area", "Include Holes enabled", with_lumen),
+        ("Outer-edge fit", "Fitted circle diameter", 4*fit["r"]),
+        ("StarDist", "Mask equivalent diameter", 4*math.sqrt(mask["pixels"]/math.pi))]):
     x = 146 + i*276
     color = colors[i]
     svg.append(f'<rect x="{x-129}" y="64" width="258" height="290" rx="12" fill="white"/>')

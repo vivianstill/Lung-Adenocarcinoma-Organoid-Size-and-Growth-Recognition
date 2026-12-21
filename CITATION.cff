@@ -1,13 +1,14 @@
 cff-version: 1.2.0
-message: "Please cite the software version and, if used, the pretrained model described in THIRD_PARTY.md."
-title: "Weixu (微序) — Seven-frame organoid tracking and diameter measurement"
+message: "Please cite the software release and, where applicable, the model described in THIRD_PARTY.md."
+title: "Lung Adenocarcinoma Organoid Size and Growth Recognition"
 type: software
 authors:
-  - name: "Weixu contributors"
-version: "3.8.0"
-repository-code: "https://github.com/vivianstill/Weixu"
+  - name: "LUAD Organoid contributors"
+version: "3.8.1"
+repository-code: "https://github.com/vivianstill/Lung-Adenocarcinoma-Organoid-Size-and-Growth-Recognition"
 license: MIT
 keywords:
+  - lung adenocarcinoma
   - organoids
   - microscopy
   - tracking

@@ -1,12 +1,12 @@
 # Model and third-party notices
 
-The [MIT license](LICENSE) at the project root covers original Weixu code and documentation. The bundled model and third-party components retain their respective licenses. The offline build includes the model credit and license notices in its help dialog.
+The [MIT license](LICENSE) at the project root covers original LUAD Organoid code and documentation. The bundled model and third-party components retain their respective licenses. The offline build includes the model credit and license notices in its help dialog.
 
 ## OrganoIDNetData v1.0 · CC BY 4.0
 
 Ajinkya Kulkarni, Nathalia Ferreira, Riccardo Scodellaro and Frauke Alves (2024). [OrganoIDNetData](https://doi.org/10.5281/zenodo.10643410). Zenodo. [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/). Related article in [Scientific Data](https://doi.org/10.1038/s41597-024-03631-3).
 
-The repository contains the StarDist weights converted from Keras to ONNX, without retraining. The source data concern human and murine pancreatic ductal adenocarcinoma organoids co-cultured with immune cells. The original images and training dataset are not included. The authors have not been asked to endorse Weixu.
+The repository contains the StarDist weights converted from Keras to ONNX, without retraining. The source data concern human and murine pancreatic ductal adenocarcinoma organoids co-cultured with immune cells. The original images and training dataset are not included. The authors have not been asked to endorse LUAD Organoid.
 
 | Asset | SHA-256 |
 |---|---|

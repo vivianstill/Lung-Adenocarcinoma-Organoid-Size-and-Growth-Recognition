@@ -42,15 +42,15 @@ function starPost(prob,dist,outW,outH,origW,origH,cx,cy,r0,grid) {
   const fail=warning=>({poly:[],warning});
   const n=outW*outH, f=Math.fround, rays=32;
   if(!prob || !dist || prob.length!==n || dist.length!==n*rays || valid>outW*2 || valid>outH*2 || !Number.isInteger(origW) || !Number.isInteger(origH))
-    return fail('StarDist 输出与图像尺寸不一致');
-  if(!Number.isFinite(cx+cy)||cx<0||cy<0||cx>=origW||cy>=origH) return fail('目标点在图像外');
+    return fail('StarDist output size does not match the image.');
+  if(!Number.isFinite(cx+cy)||cx<0||cy<0||cx>=origW||cy>=origH) return fail('Target point outside the image.');
   const threshold=f(0.6355569184777367), nms=f(0.3), step=Math.PI/16;
   const keys=[];
   for(let y=2;y<outH-2 && 2*y<valid;y++) for(let x=2;x<outW-2 && 2*x<valid;x++) {
     const i=y*outW+x;
     if(prob[i]>threshold && Number.isFinite(prob[i])) keys.push(i);
   }
-  if(!keys.length) return fail('StarDist 未检出超过阈值的轮廓，请手动画出目标');
+  if(!keys.length) return fail('No StarDist contour above the threshold. Trace the object manually.');
   keys.sort((a,b)=>prob[b]-prob[a] || b-a);
   const co=[],si=[],nx=[],ny=[];
   for(let k=0;k<rays;k++){
@@ -184,23 +184,23 @@ function starPost(prob,dist,outW,outH,origW,origH,cx,cy,r0,grid) {
     if(S.lost&&labels[focus]===id)S.excluded=assignedElsewhere;
   }
   const id=labels[focus], S=survivors[id-1];
-  if(!S) return fail('StarDist 轮廓未覆盖目标点，请核对位置或手动画出目标');
-  if(touched.has(id)) return fail('目标点位于多个轮廓的重叠区，请手动核对');
+  if(!S) return fail('No StarDist contour covers the target point. Check its position or trace manually.');
+  if(touched.has(id)) return fail('Target in an overlap region. Review the contours.');
   const pixels=counts[id], radius=Math.sqrt(pixels/Math.PI);
   const offset=Math.hypot(S.mx-cx,S.my-cy)/radius, ratio=r0>0?radius/r0:1;
   if(pixels<100 || offset>.75 || ratio<.26 || ratio>3.2)
-    return fail('轮廓与目标位置或预估范围不符，请手动核对');
+    return fail('Contour inconsistent with the tracked location or expected extent. Review manually.');
   const issues=[];
   const clipped=S.edge||S.poly.some(([x,y])=>x<0 || y<0 || x>origW-1 || y>origH-1);
-  if(clipped) issues.push('轮廓触及图像或推理窗口边界');
-  if(S.lost) issues.push('轮廓内有 '+S.lost+' 个重叠像素归入邻球，已从本球面积扣除');
-  if(offset>.48) issues.push('轮廓中心偏离目标点');
-  if(ratio<.58 || ratio>1.65) issues.push('轮廓与预估范围差异较大');
+  if(clipped) issues.push('Contour touches the image or inference window boundary');
+  if(S.lost) issues.push('Excluded '+S.lost+' overlapping pixels assigned to a neighbor');
+  if(offset>.48) issues.push('Contour center offset from target');
+  if(ratio<.58 || ratio>1.65) issues.push('Outline differs substantially from expected extent');
   let perimeter=0;
   S.poly.forEach(([x,y],j)=>{const b=S.poly[(j+1)%32];perimeter+=Math.hypot(x-b[0],y-b[1]);});
   const crowded=survivors.some((q,j)=>j+1!==id && counts[j+1] && Math.hypot(q.mx-S.mx,q.my-S.my)<1.05*(radius+Math.sqrt(counts[j+1]/Math.PI)));
-  if(crowded || 4*Math.PI*pixels/(perimeter*perimeter)<.66) issues.push('可能有邻球黏连或轮廓不规则');
-  if(prob[S.i]<.7) issues.push('预测分数接近阈值');
+  if(crowded || 4*Math.PI*pixels/(perimeter*perimeter)<.66) issues.push('Possible contact or irregular outline');
+  if(prob[S.i]<.7) issues.push('Prediction score near the threshold');
   // Preserve the actual disjoint instance, including rasterized boundary hits.
   // Runs are [row, first column, count] in zero-based integer pixel indices.
   let maskRLE;
@@ -222,10 +222,10 @@ function starPost(prob,dist,outW,outH,origW,origH,cx,cy,r0,grid) {
       else excluded.push([y,x,1])
     }
     if(included.reduce((n,a)=>n+a[2],0)!==pixels||excluded.reduce((n,a)=>n+a[2],0)!==S.lost)
-      return fail('实例掩膜与像素数不一致，需手动核查');
+      return fail('Mask and pixel count disagree. Review manually.');
     maskRLE={included,excluded}
   }
-  return {poly:S.poly,pixels,overlapPixels:S.lost,maskRLE,clipped,warning:issues.join('，'),prob:prob[S.i]};
+  return {poly:S.poly,pixels,overlapPixels:S.lost,maskRLE,clipped,warning:issues.join(', '),prob:prob[S.i]};
 }
 
 let session,object;
@@ -240,19 +240,19 @@ self.onmessage=async({data:d})=>{
   }
   const {data,size,cx,cy,r0,mag=1}=d;
   const dim=size*mag,scaled=Math.floor(dim)%2===0&&dim%1===.5?Math.floor(dim):Math.round(dim);
-  if(scaled<16){self.postMessage({poly:[],warning:'缩放后小于 16 px'});return}
+  if(scaled<16){self.postMessage({poly:[],warning:'Less than 16 px after scaling'});return}
   // Normalize the unmarked crop. For very large crops, infer a central window
   // aligned to the original U-Net pooling grid, with at least 112 px context.
   const W=Math.ceil(scaled/16)*16,half=Math.ceil(Math.max(240,1.8*mag*r0+112)/16)*16;
   const offset=Math.max(0,Math.floor((W/2-half)/16)*16),width=W-2*offset;
-  if(width>1344){self.postMessage({poly:[],warning:'目标过大，请手描'});return}
+  if(width>1344){self.postMessage({poly:[],warning:'Target too large. Trace manually.'});return}
   let normalized=new Float32Array(size*size),peak=0,low=Infinity;
   for(let i=0;i<normalized.length;i++){
    const j=i*4;
    normalized[i]=Math.fround(.2126)*data[j]+Math.fround(.7152)*data[j+1]+Math.fround(.0722)*data[j+2];
    low=Math.min(low,normalized[i]);peak=Math.max(peak,normalized[i])
   }
-  if(!peak||low===peak){self.postMessage({poly:[],warning:'空白图'});return}
+  if(!peak||low===peak){self.postMessage({poly:[],warning:'Blank image'});return}
   const input=new Float32Array(width*width);
   for(let j=0;j<width;j++)for(let i=0;i<width;i++){
    let y=j+offset,x=i+offset;

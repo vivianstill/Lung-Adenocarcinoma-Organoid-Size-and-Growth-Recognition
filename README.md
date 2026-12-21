@@ -1,107 +1,93 @@
-# 微序 Weixu
+# Lung Adenocarcinoma Organoid Size and Growth Recognition
 
-**为近球形类器官设计的离线测量工具。** 在同一视野的七次明场成像中追踪单个类器官，逐帧测量外径，核对边界，并导出直径变化曲线。
+**Measure the outer diameter of near-spherical organoids over seven brightfield images of the same field.** LUAD Organoid runs offline in a desktop browser. It keeps each diameter linked to its tracking position, crop and contour, so a reviewer can check what changed between frames.
 
-[下载离线版与示例](https://github.com/vivianstill/Weixu/releases/latest) · [English](README.en.md) · [算法说明](docs/methods.md) · [ImageJ 对照与复现](docs/validation.md) · [模型来源与许可](THIRD_PARTY.md)
+[Download the offline app and examples](https://github.com/vivianstill/Lung-Adenocarcinoma-Organoid-Size-and-Growth-Recognition/releases/latest) · [Methods](docs/methods.md) · [ImageJ comparison](docs/rings.md) · [Reproduce the tests](docs/validation.md)
 
-## 为什么专门测近球形类器官
+## Why measure the outer edge?
 
-在芯片或孔板的明场图像中，有些类器官呈现深色环壁和明亮的腔。即使外径不变，腔变大、环壁变薄，也会让阈值分出的暗区面积变小。若研究问题是“整个类器官有多大”，只量暗区就可能把壁厚变化读成外径变化。
+In a cystic organoid, a dark wall can surround a bright lumen. If the lumen expands while the outer diameter stays fixed, the dark wall covers fewer pixels. Measuring only those pixels can make an unchanged organoid appear to shrink.
 
-**微序直接寻找外边界。** 对明场投影近圆、周围较亮且彼此分离的类器官，独立外缘算法从追踪中心向 128 个方向寻找由暗到亮的边缘，稳健拟合一个圆。无需先把腔和壁分成两类，也无需逐帧手动画直径线。StarDist 提供另一条按分割面积测量的路径，便于核对边界偏离圆形的目标。
+The **outer-edge fit** searches for a dark-to-light transition in 128 directions around the tracked center. It fits a circle to the edge points and reduces the influence of outliers. For a distinct, nearly round object, this gives an outside diameter without choosing a whole-image threshold, filling the lumen or drawing a new diameter line in every frame.
 
-![同一标称外径 100 微米的合成圆环，四种测量方式分别得到 82.86、99.43、99.23 和 85.85 微米](docs/ring.svg)
+![Four readings on one synthetic annulus with a 100 micrometre outer diameter](docs/ring.svg)
 
-*合成圆环的实测示意。虚线为标称外缘。蓝色表示 ImageJ 计入面积的范围，绿色为微序拟合圆，棕色为 StarDist 预测轮廓。四个数值均来自同一帧、同一对象。[对照条件与数据](docs/rings.md)*
+*One synthetic ring, four measurements. The dashed line marks the nominal outer edge. Blue shows the area counted by ImageJ. Green shows the fitted circle and brown the predicted StarDist outline. [Inspect the data and settings](docs/rings.md).*
 
-## 连续测量的三个好处
+**Scope.** The intended application is lung adenocarcinoma (LUAD) organoid research. The optional StarDist model was trained on pancreatic ductal adenocarcinoma (PDAC) organoid images. This release has no independent validation on LUAD organoids. A round 2D projection cannot establish 3D shape, and a diameter change alone cannot establish proliferation, volume or viability.
 
-- **外缘拟合无需把亮腔分成前景。** 各方向在预计外缘附近寻找局部灰度变化，少数边缘点偏离时降低其影响。遇到外侧另有一圈亮边、拟合偏移或邻球干扰，可回看原图和提示。
-- **先找同一位置，再核对单体。** 用全视野配准、相邻帧双向匹配和周围纹理核对候选。定位与轮廓分别分级，方便发现“位置追对了，圈到的却只是团块的一部分”。
-- **七帧使用同一测量口径。** 逐帧标定，保留下降和持平，采集间隔不同时可换算 24 小时变化。裁图、原位框、轮廓和逐帧表一起导出，便于别人复查。
+## Try the seven-frame example
 
-这里的“近球形”以显微图中的近圆投影为判断依据。单张二维图无法确认三维球形。明显出芽、分叶、扁长或相接的类器官应优先核对分割或手描轮廓。
+1. Download [LUAD-Organoid-3.8.1-offline.zip](https://github.com/vivianstill/Lung-Adenocarcinoma-Organoid-Size-and-Growth-Recognition/releases/download/v3.8.1/LUAD-Organoid-3.8.1-offline.zip). Extract the ZIP and open `LUAD-Organoid-3.8.1.html` in desktop Edge or Chrome. The model and runtime are embedded.
+2. In the top panel, click **Select 7 PNGs** and select `examples/D1.png` through `D7.png` together. Check the order. Enter **2 µm/px** in each calibration box and keep the **500 µm** crop. These values apply only to the synthetic example.
+3. Choose the outer-edge fit and click **Track and measure**. Expand one track to check the position and outline across all seven frames. Click **Export ZIP** before changing the method or closing the page.
+4. Repeat with StarDist. Compare contours at the same position and time point. Keep one measurement definition throughout a series.
 
-![同一合成圆在七个时点的裁图、定位框、外缘和直径曲线](docs/preview.png)
+For your own images use seven opaque 8-bit PNGs covering the same physical field. Enter the calibrated pixel size for each frame. Optional timestamps such as `2024-01-01T09:30:00` enable 24-hour normalization. The lower workbench supports other formats, including the first page of a TIFF, tiled images and manual contour review.
 
-*上图由程序生成的合成圆演示。绿色圆周标出实际测量的目标，曲线横轴按采集顺序等距排列。*
+![Seven-frame result with field positions, fitted circles and a diameter plot](docs/preview.png)
 
-## 先用示例跑一次
+*The example uses synthetic objects. The time axis shows acquisition order at equal spacing. Check elapsed hours in the export before interpreting rates.*
 
-1. 在 [Releases](https://github.com/vivianstill/Weixu/releases/latest) 下载离线 ZIP，解压后用桌面版 Edge 或 Chrome 打开 `Weixu-3.8.0.html`。模型和运行时已嵌入，分析时可断网。
-2. 在顶部点 **选择七张纯裁图**，一次选中 `examples` 下的 `D1.png` 到 `D7.png`。核对顺序，在七个标定框分别填 `2`，裁图边长保留 `500 µm`。这组标定值只适用于示例。
-3. 先选 **独立外缘**，点 **定位并测量七张图**。展开一条结果，核对绿色轮廓，再导出 ZIP。切换到 **StarDist** 后重新测量并另存结果。切换算法会清空当前结果。
-4. 比较同一位置同一帧的两条轮廓。先确认追踪中心和外缘，再解释直径差异。关闭页面前请导出，页面不会自动保存工作进度。
+## Choose a measurement
 
-自有数据需使用同一物理视野的七张 8 位无透明区 PNG。逐帧填写真实的 **µm/px**，标定可由已知标尺长度除以对应像素数得到。采集时间选填，示例为 `2024-01-01T09:30:00`。缺少时间时不折算 24 小时变化率。
-
-## 两种测量方法怎么选
-
-| | StarDist 深度学习 | 独立外缘拟合 |
+| | Independent outer-edge fit | StarDist segmentation |
 |---|---|---|
-| 测量问题 | 追踪点所在的分割区域有多大？ | 一个圆能在多大程度上贴合外缘？ |
-| 计算过程 | 预训练网络预测对象得分和 32 个方向的距离，筛选覆盖追踪点的实例，重叠像素只计一次 | 沿 128 个方向寻找由暗到亮的边缘，降低离群点影响后拟合圆，无需神经网络 |
-| 输出 | 按掩膜面积计算等效圆直径 `2s√(N/π)` | 按拟合半径计算圆径 `2sr` |
-| 优先考虑 | 轮廓偏离圆形且仍能由星凸形状表示，需要逐帧看分割边界 | 目标独立、近圆、外缘清楚、内部相对较暗 |
-| 容易受影响 | 模型训练域、成像倍率、遮挡、深凹或粘连 | 出芽、长椭圆、双层亮环、邻近物体和失焦 |
+| Question | What diameter best describes the outer rim? | What is the diameter of a circle with the same area as the assigned mask? |
+| Calculation | Robust circle fit using 128 radial edge samples, `D = 2sr` | Network predictions along 32 rays, selection of the instance covering the tracked point, `D = 2s√(N/π)` |
+| Suitable starting point | Isolated, near-circular projections with a clear dark-to-light outer boundary | Outlines that depart from a circle but are reasonably star-convex |
+| Inspect carefully | Halos, double rims, buds, elongated objects, contact and defocus | Tissue and imaging differences, small targets, overlaps and deep concavities |
 
-`s` 是每像素的微米数，`N` 是分到该实例的像素数，`r` 是拟合半径的像素值。两种方法共用定位和标定，边界求解各自独立。选定主方法后应在整条序列中保持一致。测量失败留空，另一种算法的读数可供复核。
+Here `s` is the calibration in µm/px, `r` the fitted radius in pixels and `N` the assigned pixel count. Both methods use the same tracking and calibration. They solve for the boundary separately. Failed measurements stay blank. The alternative method can help with review, but agreement is not independent ground truth.
 
-StarDist 采用 [Kulkarni 等公开的 OrganoIDNetData](https://doi.org/10.5281/zenodo.10643410) 胰腺导管腺癌类器官模型。微序将权重转换为 ONNX，未重新训练。用于气道、肺癌或其他组织前，应在本地代表性图像上对照人工标注。详见[模型与测量细节](docs/methods.md)。
+## What the workflow adds
 
-## 如何理解输出
+- **Check location and contour separately.** Registration and forward–backward matching locate candidates. Neighborhood support helps flag uncertain matches. A stable location can still correspond to part of a cluster.
+- **Keep plateaus and decreases.** The top panel retains readable tracks by default. The lower workbench uses a strict growth filter for automatic figure selection. Using this subset alone would bias a growth analysis.
+- **Audit every frame.** Compare `all_tracks.csv` with `selected.csv`, `contours.json`, `parameters.json` and `registration.json`. The ZIP also contains individual crops, scale bars, outline overlays, overview images and SVG curves for selected tracks. The app does not upload images or autosave edits.
 
-- **顶部七图追踪**默认使用独立外缘，保留七帧可读的上升、持平与下降。位置 I、II 表示不同程度的定位支持，III 留在全轨迹表。轮廓 Q1 无软件提醒，Q2 有提醒，Q3 仅供复核。
-- **下方常规与拼接模块**可处理 TIFF 首页、常规照片、规则网格 PPTX 等，并支持手动描边。默认使用 StarDist，自动选图要求六段严格递增。只统计这些入选对象会产生选择偏倚。
-- **导出与复算**可从顶部 ZIP 内的 `全轨迹逐帧.csv` 查未入选原因，从 `轮廓与掩膜.json` 和 `视野与参数.json` 复算尺寸，结合原位图、裁图和 SVG 曲线检查每一步。只有符合当前筛选和导出名次的轨迹会生成单体图。
+## How this differs from common ImageJ workflows
 
-定位连续仍可能追到大团块的一部分。不同视野的同一目标需另行去重。二维投影直径变化不能单独证明三维体积、活性或细胞增殖。本项目用于研究和教学。
+[ImageJ Analyze Particles](https://imagej.net/ij/docs/menus/analyze.html) can give an accurate outer-area measurement when the threshold separates the object and the lumen is included. A broken rim can connect the lumen to the background. Across an unevenly illuminated field, a single threshold can merge a wall with the background or miss the brighter side. ImageJ supports background correction, local thresholding and manual ROIs. LUAD Organoid combines a local edge search with a fixed seven-frame review and export workflow.
 
-## 同样是圆，为什么用 ImageJ 可能量出不同的直径
+[ImageJ Fit Circle](https://imagej.net/ij/docs/guide/146-27.html) makes an equal-area circle for a closed area selection and uses a Pratt fit for point or open-line selections. Feret diameter is a maximum caliper measurement and responds to protrusions. Compare like measurements and define how to handle buds and lumens before reviewing images.
 
-1. **阈值分出的环壁面积和完整外轮廓面积不同。** [Analyze Particles](https://imagej.net/ij/docs/menus/analyze.html) 关闭 Include Holes 时，明亮的腔可能被扣掉。开启后，闭合环可沿外边界计入空腔。若环壁断开，仍需检查外界是否与腔连通。
-2. **光照改变会影响全局阈值。** 暗背景可能和环壁粘成一片，亮侧的薄壁可能漏掉。ImageJ 可以先减背景、改用局部阈值或手绘 ROI。微序的外缘分支直接比较每条射线内外的亮度，省去给整幅图选择前景阈值的步骤。遇到强光晕或多层边缘仍可能选错圈。
-3. **画圆、拟合外缘和测最长径是三种操作。** [ImageJ Fit Circle](https://imagej.net/ij/docs/guide/146-27.html) 对闭合面积选区生成等面积、同质心的圆，对多点选区可作 Pratt 拟合。Feret 是最大卡尺径，容易受突起影响。微序自动采样外缘点并拟合，适合希望七帧都按同一规则描述主体外径的实验。
+### Paired measurements on synthetic scenes
 
-### 同一批合成图的实测结果
+Each cell reports mean absolute error in µm against the nominal outer diameter and the number of matched object–frame pairs. Each scene contains ten circles observed seven times.
 
-每组有 10 个圆，各观察 7 次。表内为**平均绝对误差（µm）和匹配数**，参考值为生成器的连续外径。一个圆的七次观测相关。
-
-| 流程 | 实心圆 | 明腔暗壁 | 明腔暗壁加照明梯度 |
+| Workflow | Solid disks | Bright lumen | Bright lumen with uneven illumination |
 |---|---:|---:|---:|
-| 微序独立外缘 | 0.543 · 70/70 | 0.537 · 70/70 | 0.546 · 70/70 |
-| 微序 StarDist | 4.552 · 70/70 | 7.319 · 70/70 | 8.619 · 70/70 |
-| ImageJ 全局 Otsu，不含腔 | 0.363 · 70/70 | 12.523 · 70/70 | 11.313 · 28/70 |
-| ImageJ 全局 Otsu，含腔 | 0.363 · 70/70 | 0.363 · 70/70 | 0.390 · 28/70 |
-| ImageJ 减背景、全局 Otsu、含腔 | 0.363 · 70/70 | 0.363 · 70/70 | 0.363 · 70/70 |
+| Outer-edge fit | 0.543 · 70/70 | 0.537 · 70/70 | 0.546 · 70/70 |
+| StarDist | 4.552 · 70/70 | 7.319 · 70/70 | 8.619 · 70/70 |
+| ImageJ global Otsu, holes excluded | 0.363 · 70/70 | 12.523 · 70/70 | 11.313 · 28/70 |
+| ImageJ global Otsu, holes included | 0.363 · 70/70 | 0.363 · 70/70 | 0.390 · 28/70 |
+| ImageJ background subtraction, Otsu and holes included | 0.363 · 70/70 | 0.363 · 70/70 | 0.363 · 70/70 |
 
-“不含腔”一行展示了测量定义的差异，不能据此评价 ImageJ 的分割精度。误差只在匹配成功的目标上计算，28 个匹配的误差不能直接与 70 个匹配比较。
+Excluding the lumen changes the quantity being measured. Errors are calculated on matches only, so values based on 28 and 70 matches are not directly comparable. With background correction and holes included, ImageJ recovered all rasterized circles in these scenes. The outer-edge fit used unchanged settings throughout. StarDist underestimated the diameters of these artificial objects. These tests do not establish accuracy, identity tracking performance or time savings on biological images.
 
-在这些边界规则的合成圆上，正确设置的 ImageJ 在三组中都能恢复离散外轮廓。微序的优势在于用同一套外缘参数处理这三种场景，同时完成七帧定位、质量检查和出图。StarDist 在这些人造纹理上偏小。真实类器官的测量精度、耗时和身份准确率仍需单独验证。
+[Ring settings and data](docs/rings.md) · [Solid disk results](docs/validation.md) · [Paired ring measurements](docs/rings.csv)
 
-[圆环对照与复现](docs/rings.md) · [实心圆测试及逐项结果](docs/validation.md) · [配对数据](docs/rings.csv)
+### When another tool may fit better
 
-### 不同工作流的选择
+| Task | Option |
+|---|---|
+| Trace a reference outline by hand or customize thresholding | [ImageJ](https://imagej.net/ij/docs/menus/analyze.html) |
+| Configure detectors, link arbitrary time series or edit trajectories | [Fiji TrackMate](https://imagej.net/plugins/trackmate/) |
+| Generate instance masks from pixel flows and foreground scores | [Cellpose](https://cellpose.readthedocs.io/en/latest/outputs.html) |
 
-| 工作流 | 更适合的任务 | 使用时需要明确的步骤 |
-|---|---|---|
-| [ImageJ 手绘 ROI 或阈值加 Analyze Particles](https://imagej.net/ij/docs/menus/analyze.html) | 灵活描边、建立参考标注，或测量前景清楚的颗粒 | 标定、阈值、是否填孔和拆分接触目标。用面积换算等效径，Feret 最大卡尺径是另一指标 |
-| [Fiji TrackMate](https://imagej.net/plugins/trackmate/) | 帧数不固定、需要配置检测器和轨迹关联或编辑轨迹 | 选定检测、关联和过滤规则，检查断轨与错误连接 |
-| [Cellpose](https://cellpose.readthedocs.io/en/latest/outputs.html) | 从像素流场和前景分数得到实例掩膜 | 选择合适的模型和参数，另行规定跨帧关联和直径定义 |
-| 微序 | 固定七次成像，想在一个离线页面完成定位、双方法复核和导出 | 逐帧核对标定、单体身份和轮廓，预先选定测量口径 |
+## Build from source
 
-## 从源码构建
-
-在仓库根目录运行以下命令。Python 3.9 或更高版本即可，无需下载模型或安装 Python 包。
+Run the following command from the repository root with Python 3.9 or later. The build uses the standard library and checks the embedded assets offline.
 
 ```sh
 python build.py
 ```
 
-打开 `dist/Weixu-3.8.0.html`。源代码按[定位](src/tracking.js)、[七图流程](src/seven.js)、[神经网络推理与后处理](src/stardist.worker.js)、[外缘拟合与直径计算](src/measurement.js)和[常规工作台](src/workbench.js)组织。
+Open `dist/LUAD-Organoid-3.8.1.html`. Source files cover [tracking](src/tracking.js), [seven-frame analysis](src/seven.js), [inference](src/stardist.worker.js), [diameter measurement](src/measurement.js) and the [lower workbench](src/workbench.js).
 
-## 引用、贡献与许可
+## Citation, contributions and licensing
 
-论文中请注明微序版本、仓库链接、标定来源、测量方法和筛选条件。使用模型时请一并引用 [OrganoIDNetData 论文](https://doi.org/10.1038/s41597-024-03631-3) 和 [StarDist](https://github.com/stardist/stardist#how-to-cite)。
+Record the release version, repository URL, calibration, measurement definition and selection criteria. When using StarDist, also cite [Kulkarni et al.](https://doi.org/10.1038/s41597-024-03631-3) and [Schmidt et al.](https://doi.org/10.1007/978-3-030-00934-2_30).
 
-欢迎提交可复现的问题或改进。[贡献指南](CONTRIBUTING.md)说明如何在保护样本隐私的前提下报告错误。原创代码采用 [MIT 许可](LICENSE)。模型采用 CC BY 4.0，第三方代码按[各自许可](THIRD_PARTY.md)分发。
+[Contributions](CONTRIBUTING.md) are welcome. Original code is available under the [MIT license](LICENSE). The [OrganoIDNetData model](https://doi.org/10.5281/zenodo.10643410) is licensed under CC BY 4.0. See [third-party notices](THIRD_PARTY.md).

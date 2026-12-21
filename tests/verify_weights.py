@@ -1,4 +1,4 @@
-"""Compare a WeiXu ONNX file or standalone HTML with the upstream Keras weights.
+"""Compare a LUAD Organoid ONNX file or standalone HTML with the upstream Keras weights.
 
 Install numpy, h5py and onnx. Download OrganoIDNetData v1.0 from
 https://doi.org/10.5281/zenodo.10643410 and extract

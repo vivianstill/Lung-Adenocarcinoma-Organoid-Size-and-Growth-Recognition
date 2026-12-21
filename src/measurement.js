@@ -150,7 +150,7 @@ function outerFit(gray, width, height, cx, cy, r0) {
 }
 
 function usingOuter(){return $('diameterMethod').value==='outer'}
-function algorithmLabel(){return usingOuter()?'独立外缘拟合':'StarDist'}
+function algorithmLabel(){return usingOuter()?'Outer-edge fit':'StarDist'}
 function measurementKey(){return usingOuter()?'outer':'star:'+ $('mag').value}
 
 // Check for a second persistent dark-to-light boundary outside the measured one.
@@ -218,36 +218,36 @@ function rimAmbiguity(src,poly,circle=null){
  }
  const support=votes/N,distributed=sectors.filter(x=>x>=3).length;
  if(support<.5||distributed<6)return null;
- return {warning:'疑似双层边缘，外侧另有连续亮度上升，请核对并确认目标边界',needsReview:true,support,spacingPx,sectors:distributed}
+ return {warning:'Possible double rim. A second intensity rise surrounds the contour. Review the outline.',needsReview:true,support,spacingPx,sectors:distributed}
 }
 function measureOuter(src,q,g,i){
- const method='独立外缘拟合',fail=reason=>({method,poly:[],invalid:true,warning:reason+'，请核对或手描'});
+ const method='Outer-edge fit',fail=reason=>({method,poly:[],invalid:true,warning:reason+'. Check or trace manually.'});
  // Image coordinates count pixel centers at half-integers. The fit samples array indices.
  const x=q.x-.5,y=q.y-.5,r0=q.p.r*g.frames[i].s;
  if(!Number.isFinite(x+y+r0)||r0<2||r0*1.5>=Math.min(g.px,src.width,src.height)||x<0||y<0||x>=src.width||y>=src.height)
-  return fail('目标范围不足以拟合');
+  return fail('Target extent is insufficient for a fit');
  const l=Math.max(0,Math.floor(x-2*r0)),t=Math.max(0,Math.floor(y-2*r0));
  const w=Math.min(src.width,Math.ceil(x+2*r0)+1)-l,h=Math.min(src.height,Math.ceil(y+2*r0)+1)-t;
  // Only this local working copy is converted to luminance. The photo remains unchanged.
  const rgba=ctx(src).getImageData(l,t,w,h).data,gray=new Uint8Array(w*h);
  for(let j=0,k=0;j<gray.length;j++,k+=4)gray[j]=(19595*rgba[k]+38470*rgba[k+1]+7471*rgba[k+2]+32768)>>16;
  const fit=outerFit(gray,w,h,x-l,y-t,r0);
- if(!fit||fit.coverage<.95)return fail('外缘采样不完整');
- if(!(fit.contrast>=2&&fit.support>=.50))return fail('外缘对比度或拟合支持不足');
+ if(!fit||fit.coverage<.95)return fail('Incomplete outer-edge samples');
+ if(!(fit.contrast>=2&&fit.support>=.50))return fail('Insufficient edge contrast or support for the fit');
  // Each call owns an immutable source-space snapshot. Never mutate the local fit.
  const c=Object.freeze({x:fit.x+(l+.5),y:fit.y+(t+.5),r:fit.r,support:fit.support,contrast:fit.contrast,
    coverage:fit.coverage,p90:fit.p90,arcDeg:fit.arcDeg,shapeFlag:fit.shapeFlag});
  const offset=Math.hypot(c.x-q.x,c.y-q.y);
- if(offset>.5*r0||c.r<.70*r0||c.r>1.32*r0)return fail('拟合圆偏离追踪目标');
+ if(offset>.5*r0||c.r<.70*r0||c.r>1.32*r0)return fail('Fitted circle offset from the target');
  if(c.x-c.r<=Math.max(q.left,0)||c.x+c.r>=Math.min(src.width,q.left+g.px)-1||
-    c.y-c.r<=Math.max(q.top,0)||c.y+c.r>=Math.min(src.height,q.top+g.px)-1)return fail('拟合圆触及边界');
+    c.y-c.r<=Math.max(q.top,0)||c.y+c.r>=Math.min(src.height,q.top+g.px)-1)return fail('Fitted circle touches the boundary');
  const poly=Array.from({length:128},(_,j)=>{const a=2*Math.PI*j/128;return [c.x+c.r*Math.cos(a),c.y+c.r*Math.sin(a)]});
  const fitCaution=c.support<.75||c.contrast<6||offset>.3*r0;
- const warning=c.shapeFlag?'圆周与边缘可能不符，请核对形状、邻球和拟合范围':fitCaution?'拟合外缘需复核':'';
+ const warning=c.shapeFlag?'The circle may miss the edge. Check shape, neighbors and fitting range.':fitCaution?'Review the outer-edge fit':'';
  const ambiguity=rimAmbiguity(src,poly,c);
  const result=Object.freeze({method,poly,circle:c,fitCaution,ambiguity,needsReview:!!ambiguity,
-  warning:[warning,ambiguity?.warning].filter(Boolean).join('，')});
- if(!matchesCircle(result))return fail('拟合圆与轮廓不一致');
+  warning:[warning,ambiguity?.warning].filter(Boolean).join(', ')});
+ if(!matchesCircle(result))return fail('Circle and displayed contour disagree');
  return result
 }
 
@@ -292,16 +292,16 @@ async function measure(src,q,g,i,scaleOverride=null){
  const roi=fittingWindow(src,q,g,i),w=roi.w;
  q={...q,left:roi.left,top:roi.top};
  const margin=Math.min(q.x-q.left,q.y-q.top,w+q.left-q.x,w+q.top-q.y);
- if(!(margin>q.p.r*g.frames[i].s*.8+1))return {invalid:true,poly:[],method:'原图边界',analysisWindow:roi,warning:'目标靠近原图边界，无法可靠测量'};
+ if(!(margin>q.p.r*g.frames[i].s*.8+1))return {invalid:true,poly:[],method:'Image boundary',analysisWindow:roi,warning:'Target too close to the image boundary for reliable measurement.'};
  const c=mkCanvas(src,q,w);
  const rr=q.p.r*g.frames[i].s;
  const data=ctx(c).getImageData(0,0,w,w).data;
  c.width=1;
  const m=await brain({data,size:w,cx:q.x-q.left,cy:q.y-q.top,r0:rr,mag:scaleOverride??(+$('mag').value)});
- if(!m||!m.poly||m.poly.length<4||!(area(m.poly)>4))return {analysisWindow:roi,warning:m&&m.warning||'无法分割，请手描',invalid:true,poly:[],method:m&&/预估范围|重叠区/.test(m.warning)?'StarDist 质控拦截':'StarDist 未检出'};
+ if(!m||!m.poly||m.poly.length<4||!(area(m.poly)>4))return {analysisWindow:roi,warning:m&&m.warning||'Segmentation failed. Trace manually.',invalid:true,poly:[],method:m&&/expected extent|overlap region/i.test(m.warning)?'StarDist QC rejection':'No StarDist detection'};
  const poly=m.poly.map(([x,y])=>[x+q.left,y+q.top]);
  const cropped=!!m.clipped||poly.some(([x,y])=>x<=.5||y<=.5||x>=src.width-.5||y>=src.height-.5||x<=q.left+.5||y<=q.top+.5||x>=q.left+w-.5||y>=q.top+w-.5);
  const ambiguity=cropped?null:rimAmbiguity(src,poly);
  return {poly,analysisWindow:roi,needsReview:!!ambiguity,ambiguity,pixels:m.pixels,overlapPixels:m.overlapPixels,
-  maskRLE:m.maskRLE&&Object.fromEntries(Object.entries(m.maskRLE).map(([k,runs])=>[k,runs.map(([y,x,n])=>[y+q.top,x+q.left,n])])),prob:m.prob,roi:m.roi,offset:m.offset,method:'StarDist PDAC ×'+(scaleOverride??$('mag').value),warning:[m.warning,cropped&&!m.warning?'轮廓触及边界':'',ambiguity?.warning].filter(Boolean).join('，'),invalid:cropped}
+  maskRLE:m.maskRLE&&Object.fromEntries(Object.entries(m.maskRLE).map(([k,runs])=>[k,runs.map(([y,x,n])=>[y+q.top,x+q.left,n])])),prob:m.prob,roi:m.roi,offset:m.offset,method:'StarDist PDAC ×'+(scaleOverride??$('mag').value),warning:[m.warning,cropped&&!m.warning?'Contour touches the boundary':'',ambiguity?.warning].filter(Boolean).join(', '),invalid:cropped}
 }

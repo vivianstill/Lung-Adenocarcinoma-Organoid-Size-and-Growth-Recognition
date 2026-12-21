@@ -13,9 +13,9 @@ const brain=(()=>{
  }
  function addWorker(){
   const worker=new Worker(url);pool.push(worker);
-  worker.onerror=e=>fail(e.message||'本机无法加载推理引擎');
+  worker.onerror=e=>fail(e.message||'Unable to load the inference engine locally.');
   function fail(s){
-   failure='StarDist 加载或推理失败，请使用新版 64 位 Edge 或 Chrome。'+s;
+   failure='StarDist failed to load or run. Try a current 64-bit version of Edge or Chrome. '+s;
    for(let a of pool){if(a.job)a.job.reject(Error(failure));a.terminate()}
    drain()
   }

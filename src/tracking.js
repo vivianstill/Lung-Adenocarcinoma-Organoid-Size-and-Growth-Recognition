@@ -124,11 +124,11 @@ function centerCrop(g,r,i) {
   const o=f.old;
   return !!o&&left+px>o.x*f.s&&top+px>o.y*f.s&&left<o.x2*f.s&&top<o.y2*f.s
  }
- const manual=p.status==='manual'||m?.method==='手描轮廓';
+ const manual=p.status==='manual'||m?.method==='Manual outline';
  const movable=!manual&&p.status!=='review'&&p.status!=='skip';
  const edge=movable&&p.optics?.centre;
  function maskCentre(){
-  if(!movable||!m||m.invalid||!m.poly||m.poly.length<4||/边界|偏离|差异较大|接近阈值/.test(m.warning||''))return;
+  if(!movable||!m||m.invalid||!m.poly||m.poly.length<4||/boundary|offset from|differs substantially|near the threshold/i.test(m.warning||''))return;
   let a=0,sx=0,sy=0,L=0,inside=false;
   for(let j=0;j<m.poly.length;j++){
    const p=m.poly[j],o=m.poly[(j+1)%m.poly.length];
@@ -177,8 +177,8 @@ function centerCrop(g,r,i) {
   return true
  }
  // Preserve the visible crop for hand-drawn or excluded masks.
- if(m?.anchor&&apply(m.anchor,'人工确认中心'))return;
- if(!apply(maskCentre(),'轮廓质心')&&!apply(edge,'对向边缘'))apply({dx:0,dy:0},manual?'人工中心':'追踪中心')
+ if(m?.anchor&&apply(m.anchor,'Confirmed center'))return;
+ if(!apply(maskCentre(),'Contour centroid')&&!apply(edge,'Opposing edges'))apply({dx:0,dy:0},manual?'Manual center':'Tracked center')
 }
 
 // CENTER_END
@@ -197,7 +197,7 @@ function integral(g,w,h){
 }
 function inspect(w0,h0,rgba){
  const s=max(w0,h0)/480,w=round(w0/s),h=round(h0/s);
- if(min(w,h)<72||min(w0,h0)<80)throw Error('视野过窄或图像过小');
+ if(min(w,h)<72||min(w0,h0)<80)throw Error('Field too narrow or image too small.');
  const g=new Float32Array(w*h),grad=g.slice(),feat=g.slice(),tex=g.slice(),red=new Uint8Array(w*h);
  let xl=w,xr=0,yt=h,yb=0,nred=0;
  for(let y=0,k=0;y<h;y++)for(let x=0;x<w;x++,k++){
@@ -529,7 +529,7 @@ function corroborate(frames,graph,tr){
     (dist(exp,p)>max(.68*p.r,6.3)&&(!p.near||!q.near))||
     (check.sim<.46&&q.sim<.5)){
     const u=j===tr.seed?p:q;
-    u.status='review';u.reason='反向匹配偏差'
+    u.status='review';u.reason='Reverse match shifted'
   }
  }
 }
@@ -744,14 +744,14 @@ function qualify(frames,tr,zones){
  const contexts=pts.map(p=>p.optics.extension), variation=quant(contexts,.85)-quant(contexts,.15);
  const merged=(x.ring<.18&&x.shape<.73&&variation>.42)||(x.isolation<.45&&x.shape<.60&&x.extension>.55);
  const rough=pts.filter(p=>p.optics.shape<.50&&p.optics.coherence<.75).length;
- if(tr.count!==7)tr.reason='七次匹配不完整';
- else if(!zone)tr.reason='局部区未通过七次核对';
- else if(tr.similarity<.56||tr.coreAvg<.26||min(...tr.coreSeq)<-.08||tr.coreDirect<.08)tr.reason='中心目标相似度不足';
- else if(merged)tr.reason='邻球贴连或分界变化';
- else if(x.shape<.49||edgeCases>=3||rough>=4||x.compact<.53||x.rim<.58||x.isolation<.27)tr.reason='轮廓不连续或多球贴连';
- else if(tr.sharpness<.30||tr.worst<.17)tr.reason='多次失焦或单次过模糊';
- else if(tr.recheck)tr.reason='逐日双向定位不一致';
- else if(tr.extended&&(tr.similarity<.62||x.compact<.65||x.isolation<.60||tr.coreDirect<.35))tr.reason='补充目标单球证据不足';
+ if(tr.count!==7)tr.reason='Incomplete seven-frame match';
+ else if(!zone)tr.reason='Local region did not match all seven frames';
+ else if(tr.similarity<.56||tr.coreAvg<.26||min(...tr.coreSeq)<-.08||tr.coreDirect<.08)tr.reason='Low similarity at the target center';
+ else if(merged)tr.reason='Touching objects or changing boundary';
+ else if(x.shape<.49||edgeCases>=3||rough>=4||x.compact<.53||x.rim<.58||x.isolation<.27)tr.reason='Broken outline or touching objects';
+ else if(tr.sharpness<.30||tr.worst<.17)tr.reason='Repeated defocus or severe blur in one frame';
+ else if(tr.recheck)tr.reason='Inconsistent forward and backward tracking';
+ else if(tr.extended&&(tr.similarity<.62||x.compact<.65||x.isolation<.60||tr.coreDirect<.35))tr.reason='Insufficient evidence for an isolated object in the extra pass';
 }
 // Linking compares plausible tracks of the SAME seed neighbourhood only.
 // No image-quality or size ranks are assigned here.
@@ -830,7 +830,7 @@ function extraTracks(frames,graph,pool){
  return added.sort((a,b)=>a.points[0].y-b.points[0].y||a.points[0].x-b.points[0].x)
 }
 function analyze(frames,progress){
- if(frames.length!==7)throw Error('每个视野需按顺序输入七张图像。');
+ if(frames.length!==7)throw Error('Provide seven ordered images per field.');
  const graph=connect(frames,progress),tracks=[];
  graph.zones=stableAreas(frames,graph);
  const main=graph.main,seeds=new Set([main[0],main[Math.floor(main.length/2)],main.at(-1)]);
@@ -859,7 +859,7 @@ function analyze(frames,progress){
  pool.sort((a,b)=>initial(a).y-initial(b).y||initial(a).x-initial(b).x);
  // Append only genuinely separate locations. Stable original IDs and positions.
  for(const t of pool)if(!t.reason&&!auditDirections(frames,graph,t)){
-  t.reason='逐日双向定位不一致';t.recheck=true
+  t.reason='Inconsistent forward and backward tracking';t.recheck=true
  }
  pool.push(...extraTracks(frames,graph,pool));
  for(const t of pool)if(t.count>=5&&t.sharpness>=.23)t.points.forEach((p,i)=>{
@@ -906,7 +906,7 @@ function rank(frames,pool,px,pad){
  const verified=[];
  for(const r of good){
   if(r.why||!r.boxes.every(q=>q&&!q.bad&&q.p.status!=='review'))continue;
-  if(verified.some(t=>ambiguousFrame(t,r.tr)))r.why='同一时间点与另一轨迹重合';
+  if(verified.some(t=>ambiguousFrame(t,r.tr)))r.why='Overlaps another track at the same time point';
   else verified.push(r.tr)
  }
  return good

@@ -1,5 +1,5 @@
 // Run with Node and Playwright. All inputs are synthetic, with a 48 h D4–D5 gap.
-// node tests/smoke.cjs <output-directory>
+// node tests/smoke.cjs <output-directory> [input-directory]
 'use strict';
 
 const assert = require('node:assert/strict');
@@ -9,7 +9,7 @@ const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 
 const root = path.resolve(__dirname, '..');
-const app = pathToFileURL(path.join(root, 'dist', 'Weixu-3.8.0.html')).href;
+const app = pathToFileURL(path.join(root, 'dist', 'LUAD-Organoid-3.8.1.html')).href;
 const days = ['01', '02', '03', '04', '06', '07', '08'];
 const folder = process.argv[3] ? path.resolve(process.argv[3]) : path.join(root, 'examples');
 const images = days.map((_, i) => path.join(folder, `D${i + 1}.png`));
@@ -46,14 +46,14 @@ async function exercise(page, output) {
   await page.goto(app);
   assert.equal(await page.locator('#xSide').inputValue(), '500');
   assert.equal(await page.locator('#xFilter').inputValue(), 'complete');
-  await reject(() => files.setInputFiles(images.slice(1)), /7 张/);
+  await reject(() => files.setInputFiles(images.slice(1)), /exactly 7 images/);
 
   // Give two files identical bytes but different names to test content checks.
   const inputs = await Promise.all(images.map(async file => ({
     name: path.basename(file), mimeType: 'image/png', buffer: await readFile(file),
   })));
   inputs[6].buffer = inputs[0].buffer;
-  await reject(() => files.setInputFiles(inputs), /重复/);
+  await reject(() => files.setInputFiles(inputs), /Duplicate files/);
 
   await files.setInputFiles([...images].reverse());
   await idle();
@@ -62,14 +62,14 @@ async function exercise(page, output) {
   assert.equal(await times.count(), 7);
   const names = await page.locator('#xGrid .cell span[title]').allTextContents();
   assert.deepEqual(names, images.map(file => path.basename(file)));
-  await reject(() => go.click(), /正数标定值/);
+  await reject(() => go.click(), /positive pixel size/);
   for (let i = 0; i < 7; i++) await scales.nth(i).fill('2');
   await scales.last().fill('1.9');
-  await reject(() => go.click(), /物理宽高|长宽比/);
+  await reject(() => go.click(), /Physical dimensions|aspect ratios/);
   await scales.last().fill('2');
   await times.first().fill('2026-01-02T09:00:00');
   await times.nth(1).fill('2026-01-01T09:00:00');
-  await reject(() => go.click(), /采集时间|先后顺序/);
+  await reject(() => go.click(), /acquisition times|chronological order/);
   for (const [i, day] of days.entries()) await times.nth(i).fill(`2026-01-${day}T09:00:00`);
 
   for (const method of ['outer', 'star']) {
@@ -78,7 +78,7 @@ async function exercise(page, output) {
     await go.click();
     await idle();
     const status = await info.innerText();
-    assert.match(status, method === 'outer' ? /外缘/ : /StarDist/);
+    assert.match(status, method === 'outer' ? /Outer-edge fit/ : /StarDist/);
     assert.ok(await save.isEnabled(), status);
     // Optional stress fixtures can yield no readable tracks. Keep the audit ZIP.
     if (!process.argv[3]) assert.ok(await results.count() > 0, status);
@@ -106,10 +106,10 @@ async function exercise(page, output) {
 }
 
 async function main() {
-  assert.ok(process.argv[2], 'Usage: node tests/smoke.cjs <output-directory>');
+  assert.ok(process.argv[2], 'Usage: node tests/smoke.cjs <output-directory> [input-directory]');
   const output = path.resolve(process.argv[2]);
   await mkdir(output, { recursive: true });
-  const executablePath = process.env.WEIXU_BROWSER;
+  const executablePath = process.env.LUAD_ORGANOID_BROWSER;
   const browser = await chromium.launch(executablePath ? { executablePath } : { channel: 'msedge' });
   try {
     const context = await browser.newContext({

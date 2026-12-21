@@ -95,7 +95,7 @@
 <circle cx="262.720" cy="163.188" r="3.6" fill="#3267a4" fill-opacity="0.7"/>
 <circle cx="231.840" cy="165.249" r="3.6" fill="#3267a4" fill-opacity="0.7"/>
 <circle cx="185.520" cy="164.624" r="3.6" fill="#3267a4" fill-opacity="0.7"/>
-<text x="401" y="80" text-anchor="start" font-size="19" font-weight="650" fill="#007868">Weixu · Outer edge</text>
+<text x="401" y="80" text-anchor="start" font-size="19" font-weight="650" fill="#007868">Outer-edge fit</text>
 <text x="401" y="104" text-anchor="start" font-size="15" font-weight="400" fill="#43566c">Mean absolute error   0.543 µm</text>
 <path d="M401,129.0h309" stroke="#dbe3ea"/>
 <path d="M401,158.0h309" stroke="#8093a5"/>
@@ -179,7 +179,7 @@
 <circle cx="601.720" cy="165.014" r="3.6" fill="#007868" fill-opacity="0.7"/>
 <circle cx="570.840" cy="168.282" r="3.6" fill="#007868" fill-opacity="0.7"/>
 <circle cx="524.520" cy="170.115" r="3.6" fill="#007868" fill-opacity="0.7"/>
-<text x="740" y="80" text-anchor="start" font-size="19" font-weight="650" fill="#a44526">Weixu · StarDist</text>
+<text x="740" y="80" text-anchor="start" font-size="19" font-weight="650" fill="#a44526">StarDist</text>
 <text x="740" y="104" text-anchor="start" font-size="15" font-weight="400" fill="#43566c">Mean absolute error   4.552 µm</text>
 <path d="M740,129.0h309" stroke="#dbe3ea"/>
 <path d="M740,158.0h309" stroke="#8093a5"/>

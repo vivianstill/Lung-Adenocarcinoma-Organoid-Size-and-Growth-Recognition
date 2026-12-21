@@ -1,20 +1,20 @@
 // Keep the analytic fit separate from its display polygon and from the QA rim.
 function fitColumns(prefix=''){
- return usingOuter()?['主测拟合半径_px','主测拟合支持比例','原图拟合圆心X_px','原图拟合圆心Y_px','圆周绝对残差P90_px','最长弱或偏离弧段_度','圆形假设复核'].map(x=>prefix+x):[]
+ return usingOuter()?['Fitted_radius_px','Fit_support','Fit_center_source_X_px','Fit_center_source_Y_px','Absolute_radial_residual_P90_px','Longest_weak_or_deviant_arc_deg','Circularity_review'].map(x=>prefix+x):[]
 }
 function fitValues(m,file){
  if(!usingOuter())return [];
  const c=m&&!m.invalid&&matchesCircle(m)?m.circle:null;
- return c?[c.r,c.support,c.x+(file.rect?.x||0),c.y+(file.rect?.y||0),c.p90,c.arcDeg,c.shapeFlag?'需核对':'']:[null,null,null,null,null,null,null]
+ return c?[c.r,c.support,c.x+(file.rect?.x||0),c.y+(file.rect?.y||0),c.p90,c.arcDeg,c.shapeFlag?'Check':'']:[null,null,null,null,null,null,null]
 }
 function exportMethodNote(){
- return usingOuter()?'独立外缘拟合取拟合圆直径。手描轮廓取等效圆直径。':'StarDist 分割或手描轮廓均取等效圆直径。'
+ return usingOuter()?'Outer-edge fit reports the fitted diameter. Manual outlines report the equivalent diameter.':'StarDist and manual outlines report equivalent diameters.'
 }
 // Offline OOXML export. Rows are individual organoids. Measurements remain editable
 // in sheet 1, with a stable key to keep the derived sheets correct after sorting.
 async function makeBook(rows, leaderboard=[]) {
-  if (!Array.isArray(rows)) throw new TypeError('请提供单球测量记录。');
-  if (!Array.isArray(leaderboard)) throw new TypeError('请提供候选排名列表。');
+  if (!Array.isArray(rows)) throw new TypeError('Provide per-object measurements.');
+  if (!Array.isArray(leaderboard)) throw new TypeError('Provide a list of ranked candidates.');
   const zip = new LocalZip();
   const mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
@@ -28,25 +28,25 @@ async function makeBook(rows, leaderboard=[]) {
   const literal = value => esc(String(value == null ? '' : value).replace(/_x([\dA-Fa-f]{4})_/g,'_x005F_x$1_'));
   const letters = n => { let s=''; for(;n>0;n=Math.floor((n-1)/26)) s=String.fromCharCode(65+(n-1)%26)+s; return s; };
   const nDays = rows.reduce((n,r)=>Math.max(n, (r.diameters || []).length),0) || 7;
-  if(nDays > 16378 || rows.length*nDays > 1048572 || leaderboard.length > 1048572) throw new Error('记录超出 Excel 的行列上限，请分批导出。');
+  if(nDays > 16378 || rows.length*nDays > 1048572 || leaderboard.length > 1048572) throw new Error('This export exceeds the Excel row or column limit. Export in smaller batches.');
   const days=Array.from({length:nDays},(_,i)=>'Day '+(i+1));
-  const names=['单球直径','相对直径','净变化','逐日核查'];
+  const names=['Object diameters','Relative diameter','Net change','Frame review'];
   const album=rows.some(r=>Array.isArray(r.photos));
-  if(album) names.push('七日图像');
+  if(album) names.push('Image series');
   const showRanking=album || leaderboard.length>0;
-  if(showRanking) names.push('清晰度排名');
-  const titles=[usingOuter()?'单球直径  ·  µm':'单球等效直径  ·  µm','相对 Day 1 的直径  ·  基线 100%','相对 Day 1 的净变化  ·  基线 0%','逐日轮廓核查'];
+  if(showRanking) names.push('Sharpness ranking');
+  const titles=[usingOuter()?'Object diameters  ·  µm':'Equivalent diameter  ·  µm','Relative to Day 1 diameter  ·  baseline 100%','Relative to Day 1 net change  ·  baseline 0%','Frame-by-frame contour review'];
   const captions=[
-    usingOuter()?'独立外缘拟合直径 = 2 × 拟合半径（像素）× 像素标定。手描按投影面积计算等效圆直径。空白表示缺测。':'StarDist 分割和手描均按二维投影面积 A 计算等效圆直径 D = 2√(A/π)。空白表示缺测。',
-    '相对直径 = 当日直径 ÷ Day 1 直径。显示 120% 即当日直径为首日的 1.2 倍。',
-    '净变化 = 当日直径 ÷ Day 1 直径 − 1。显示 +20% 即比首日增大 20%，负值表示减小。',
-    '逐日核对同一目标、轮廓边缘、邻近球体黏连、失焦和遮挡。自动轮廓需人工复核。'
+    usingOuter()?'Fitted diameter = 2 × fitted radius (px) × pixel size. Manual outlines use the area-equivalent diameter. Blanks indicate missing measurements.':'StarDist and manual outlines use projected area A to compute the equivalent diameter D = 2√(A/π). Blanks indicate missing measurements.',
+    'Relative diameter = current diameter ÷ Day 1 diameter. A value of 120% means the current diameter is 1.2 times the baseline.',
+    'Net change = current diameter ÷ Day 1 diameter − 1. A value of +20% means an increase of 20% from baseline. Negative values indicate a decrease.',
+    'Check identity, contour, contact with neighbors, focus and occlusion in each frame. Review all automatic contours.'
   ];
   const tips=[
-    '组内名次按同一视野排列。'+(showRanking?'跨视野名次见「清晰度排名」。':'')+'请在「逐日核查」复核轮廓后再做统计。',
-    '当日或首日缺测时留空。修改「单球直径」中的测量值后，百分比会随之更新。',
-    '当日或首日缺测时留空。净变化以直径为准，不能直接代表面积或体积变化。',
-    '直径和百分比随「单球直径」更新。方法与备注保留导出时的记录。无法确认同一目标时，请保留缺测。'
+    'Ranks are assigned within each field. '+(showRanking?'See Sharpness ranking for ranks across fields. ':'')+'Inspect contours in Frame review before statistical analysis.',
+    'Blank if the current or baseline value is missing. Editing Object diameters updates the percentages.',
+    'Blank if the current or baseline value is missing. A change in diameter does not directly measure change in area or volume.',
+    'Diameters and percentages update with Object diameters. Method and notes reflect the time of export. Leave values blank if identity is uncertain.'
   ];
   const colors=['0E746D','24688C','525E9A','9D6827'];
   const formats=['#,##0.00','0.0%','"+"0.0%;[Red]"-"0.0%;0.0%','0.0'];
@@ -70,7 +70,7 @@ async function makeBook(rows, leaderboard=[]) {
   const weakDay=xf(6,7,'center',0,1), orderScore=xf(7,8,'center',167);
   await write('xl/styles.xml','<styleSheet xmlns="'+main+'">'+
     '<numFmts count="'+formats.length+'">'+formats.map((f,i)=>'<numFmt numFmtId="'+(164+i)+'" formatCode="'+esc(f)+'"/>').join('')+'</numFmts>'+
-    '<fonts count="'+fonts.length+'">'+fonts.map(([color,size,bold])=>'<font>'+(bold?'<b/>':'')+'<sz val="'+size+'"/><color rgb="FF'+color+'"/><name val="Microsoft YaHei"/></font>').join('')+'</fonts>'+
+    '<fonts count="'+fonts.length+'">'+fonts.map(([color,size,bold])=>'<font>'+(bold?'<b/>':'')+'<sz val="'+size+'"/><color rgb="FF'+color+'"/><name val="Calibri"/></font>').join('')+'</fonts>'+
     '<fills count="'+(fills.length+2)+'"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'+
     fills.map(color=>'<fill><patternFill patternType="solid"><fgColor rgb="FF'+color+'"/><bgColor indexed="64"/></patternFill></fill>').join('')+'</fills>'+
     '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'+
@@ -93,7 +93,7 @@ async function makeBook(rows, leaderboard=[]) {
   };
   const last=Math.max(5,rows.length+4);
   const keyCol=letters(6+nDays);
-  const range=col=>"'单球直径'!$"+col+"$5:$"+col+"$"+last;
+  const range=col=>"'Object diameters'!$"+col+"$5:$"+col+"$"+last;
   const matchKey=key=>'MATCH('+key+','+range(keyCol)+',0)';
   function linked(key,d,k) {
     const v='INDEX('+range(letters(5+d))+','+key+')';
@@ -103,8 +103,8 @@ async function makeBook(rows, leaderboard=[]) {
   }
   for(let k=0;k<4;k++) {
     const detail=k===3;
-    const labels=detail?['视野','目标','时间点','直径 (µm)','相对直径','净变化',usingOuter()?'测量方法':'轮廓方法','核查备注']:
-      ['视野','目标','组内名次','候选评分',...days,k?'可比天数':'有效天数'];
+    const labels=detail?['Field','Object','Time point','Diameter (µm)','Relative diameter','Net change',usingOuter()?'Measurement method':'Contour method','Review notes']:
+      ['Field','Object','Field rank','Candidate score',...days,k?'Comparable frames':'Valid frames'];
     const widths=detail?[30,13,12,15,15,15,22,56]:[30,13,14,13,...days.map(()=>13),14];
     const end=letters(labels.length), index=letters(labels.length+1);
     const nRows=4+rows.length*(detail?nDays:1);
@@ -112,7 +112,7 @@ async function makeBook(rows, leaderboard=[]) {
       row(1,36,cell('A1',title,String(k+1).padStart(2,'0')+'    '+titles[k])),
       row(2,29,cell('A2',subtitle,captions[k])),
       row(3,29,cell('A3',help,tips[k])),
-      row(4,27,labels.concat('记录索引').map((label,i)=>cell(letters(i+1)+'4',heading[k],label)).join(''))
+      row(4,27,labels.concat('Record index').map((label,i)=>cell(letters(i+1)+'4',heading[k],label)).join(''))
     ];
     rows.forEach((r,j)=>{
       const n=j+5, key=j+1, s=stripe[j%2];
@@ -135,7 +135,7 @@ async function makeBook(rows, leaderboard=[]) {
           let cells=base(i,st)+cell('C'+i,d?st.rank:summary,label);
           for(let metric=0;metric<3;metric++) cells+=cell(letters(4+metric)+i,st.value[metric],cache(r,d,metric),linked('$'+index+i,d,metric));
           const method=(r.methods||[])[d]||'', note=String((r.notes||[])[d]||'');
-          cells+=cell('G'+i,st.method,method)+cell('H'+i,note||val(r,d)==null?warning:st.note,note||(val(r,d)==null?'缺测':''))+cell(index+i,0,key,matchKey(key));
+          cells+=cell('G'+i,st.method,method)+cell('H'+i,note||val(r,d)==null?warning:st.note,note||(val(r,d)==null?'Missing':''))+cell(index+i,0,key,matchKey(key));
           body.push(row(i,Math.min(340,Math.max(31,18*Math.ceil(note.length/24)+8,String(r.group||'').length>24?39:0)),cells));
         });
       }
@@ -160,26 +160,26 @@ async function makeBook(rows, leaderboard=[]) {
     const dr='http://schemas.openxmlformats.org/drawingml/2006';
     const anchors=[], end=letters(1+nDays), inset=5*9525, extent=176*9525;
     const cells=[
-      row(1,34,cell('A1',title,'七日图像    /    单球直径与轮廓')),
-      row(2,25,cell('A2',subtitle,'每行追踪同一视野内的一个目标。按 Day 1 至 Day '+nDays+' 排列，点击图片可复制或放大。')),
-      row(3,27,cell('A3',help,'图像是导出时的静态记录。编辑「单球直径」后，图中标注不会同步更新。未裁图的位置留空，缺测不计作 0。复核说明见「逐日核查」。')),
-      row(4,25,['视野  /  目标  /  组内名次',...days].map((label,i)=>cell(letters(i+1)+'4',heading[0],label)).join(''))
+      row(1,34,cell('A1',title,'Image series    /    Object diameters and contours')),
+      row(2,25,cell('A2',subtitle,'Each row follows one object in a field from Day 1 to Day '+nDays+'. Click an image to copy or enlarge it.')),
+      row(3,27,cell('A3',help,'Images are static. Edits in Object diameters do not update image labels. Unavailable crops are blank. Missing measurements do not count as 0. See Frame review for notes.')),
+      row(4,25,['Field  /  Object  /  Field rank',...days].map((label,i)=>cell(letters(i+1)+'4',heading[0],label)).join(''))
     ];
     for(let j=0;j<rows.length;j++){
       const r=rows[j], n=j+5;
       const target=String(r.id==null?'':r.id), group=String(r.group||'');
-      const label=group+'\n\n'+target+(r.rank==null?'':'   ·   第 '+r.rank+' 名');
+      const label=group+'\n\n'+target+(r.rank==null?'':'   ·   Rank '+r.rank+' ');
       let values=cell('A'+n,photoLabels[j%2],label);
       for(let d=0;d<nDays;d++){
         const photo=r.photos&&r.photos[d];
         values+=cell(letters(d+2)+n,stripe[j%2].method,null);
         if(photo==null)continue;
         if(!(photo instanceof Blob)||!photo.size||photo.type&&!/^image\/jpe?g$/i.test(photo.type))
-          throw new Error('七日图像读取失败，请重试导出。'+group+' '+target+' '+days[d]);
+          throw new Error('Could not load the image series. Retry export. '+group+' '+target+' '+days[d]);
         const id=media.length+1, filename='image'+id+'.jpeg';
         await zip.add('xl/media/'+filename,photo);
         media.push(['image','../media/'+filename]);
-        const description=[group,target,days[d],val(r,d)==null?'缺测':val(r,d).toFixed(1)+' µm',(r.methods||[])[d],(r.notes||[])[d]].filter(Boolean).join(' · ');
+        const description=[group,target,days[d],val(r,d)==null?'Missing':val(r,d).toFixed(1)+' µm',(r.methods||[])[d],(r.notes||[])[d]].filter(Boolean).join(' · ');
         anchors.push('<xdr:oneCellAnchor><xdr:from><xdr:col>'+(d+1)+'</xdr:col><xdr:colOff>'+inset+'</xdr:colOff>'+
           '<xdr:row>'+(n-1)+'</xdr:row><xdr:rowOff>'+inset+'</xdr:rowOff></xdr:from><xdr:ext cx="'+extent+'" cy="'+extent+'"/>'+
           '<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="'+id+'" name="Image '+id+'" descr="'+esc(description)+'"/>'+
@@ -210,14 +210,14 @@ async function makeBook(rows, leaderboard=[]) {
   if(showRanking) {
     // Ranking is a pre-measurement snapshot. Preserve the caller's order and
     // full numeric precision, including unselected and unmeasured candidates.
-    const labels=['总名次','视野编号','视野名称','局部区','目标','区内名次','组内名次','已选','七日清晰度','最弱时间点','最低清晰度',
-      'Day 1','Day 2','Day 3','Day 4','Day 5','Day 6','Day 7','同球相似度','局部区一致度','背景干净度','排序分'];
+    const labels=['Overall rank','Field ID','Field name','Region','Object','Region rank','Field rank','Selected','Series sharpness','Least sharp frame','Minimum sharpness',
+      'Day 1','Day 2','Day 3','Day 4','Day 5','Day 6','Day 7','Object similarity','Region consistency','Background clarity','Ranking score'];
     const widths=[11,12,25,11,10,13,13,10,16,17,16,10,10,10,10,10,10,10,16,18,16,13];
     const end=letters(labels.length), nRows=leaderboard.length+4;
     const body=[
-      row(1,34,cell('A1',title,'清晰度排名    /    全部合格候选')),
-      row(2,26,cell('A2',subtitle,'总名次按七日清晰度跨视野排列。组内名次在同一视野内比较，区内名次只比较同一视野的同一局部区。筛选「已选」即可查看入选目标。')),
-      row(3,29,cell('A3',help,'Day 1 至 Day 7 为各时间点的清晰度。分值为 0 至 100 分，按未舍入值排序，空白表示未评分。橙色标出该球有评分的时间点中清晰度最低的一项或并列项。仅七次直径严格递增且通过对焦核查的目标参与排名，增长幅度不加分。')),
+      row(1,34,cell('A1',title,'Sharpness ranking    /    All eligible candidates')),
+      row(2,26,cell('A2',subtitle,'Overall ranks compare all fields by sharpness. Field ranks compare objects in one field. Region ranks compare a single region within a field. Filter Selected to see chosen objects.')),
+      row(3,29,cell('A3',help,'Day 1 to Day 7 show sharpness per frame on a scale of 0 to 100. Ranks use unrounded scores. Blanks indicate unscored frames. Orange highlights the lowest scores including ties. Only in-focus series with six consecutive diameter increases qualify. Growth magnitude does not affect rank.')),
       row(4,27,labels.map((label,i)=>cell(letters(i+1)+'4',heading[i<11?0:i<18?1:2],label)).join(''))
     ];
     const points=x=>Number.isFinite(x)?x*100:null;
@@ -229,9 +229,9 @@ async function makeBook(rows, leaderboard=[]) {
       const valid=daily.filter(x=>x!=null);
       const minimum=valid.length?Math.min(...valid):null;
       const low=daily.map((x,i)=>x!=null&&x===minimum?i+1:null).filter(Boolean);
-      const when=low.length?'Day '+low.join('、'):null;
+      const when=low.length?'Day '+low.join(', '):null;
       const values=[item.overall,parts?parts[1]:null,name,item.zone,item.id,item.localRank,item.rank,
-        item.checked==null?null:item.checked?'是':'否',points(item.sharpness),when,minimum,
+        item.checked==null?null:item.checked?'Yes':'No',points(item.sharpness),when,minimum,
         ...daily,points(item.similarity),points(item.consistency),points(item.clean),points(item.score)];
       const styles=[st.id,st.rank,st.group,st.rank,st.id,st.rank,st.rank,item.checked?summary:st.rank,
         clearScore,weakDay,lowScore,...daily.map(x=>x!==null&&x===minimum?lowScore:st.score),
@@ -274,9 +274,9 @@ function paintText(k,text,x,y,h,color,bold=600,align='left',maxWidth=Infinity){
 }
 function photoNote(g,r,i,m){
  const d=diameter(g,m);
- const text=d?(m.circle?'拟合直径 ':m.method==='手描轮廓'?'手描直径 ':'直径 ')+d.toFixed(1)+' µm':!m?'未测量':m.method==='人工排除'?'不计直径':'直径缺测';
+ const text=d?(m.circle?'Fit ':m.method==='Manual outline'?'Traced ':'diameter ')+d.toFixed(1)+' µm':!m?'Unmeasured':m.method==='Manual exclusion'?'Exclude diameter':'Missing diameter';
  const caution=!!(d&&measurementWarning(g,r,i,m));
- const label=!d?'':caution?'需复核':m.method==='手描轮廓'?'手描':'';
+ const label=!d?'':caution?'Review':m.method==='Manual outline'?'Traced':'';
  return {d,text,caution,label,col:caution?'#ffca4d':'#45f6cb'}
 }
 function targetMark(k,x,y,w){
@@ -315,7 +315,7 @@ function labelFrame(c,g,r,i,q,m,withEdge=true,withScale=true){
 async function pictureJpeg(c){
  const dim=Math.min(512,c.width),dest=cv(dim),k=ctx(dest);
  k.fillStyle='#e3edeb';k.fillRect(0,0,dim,dim);k.imageSmoothingQuality='high';k.drawImage(c,0,0,dim,dim);
- const jpeg=await new Promise((res,rej)=>dest.toBlob(b=>b?res(b):rej(Error('无法生成图册预览。请缩小批次。')),'image/jpeg',.93));
+ const jpeg=await new Promise((res,rej)=>dest.toBlob(b=>b?res(b):rej(Error('Could not render the preview. Try a smaller batch.')),'image/jpeg',.93));
  dest.width=1;
  return jpeg
 }
@@ -330,7 +330,7 @@ function contactLayout(g,r,text,rect){
  const zoom=g.px/detailSpan;
  rect(0,0,W,H,'#fff');
  text(pad(groups.indexOf(g)+1)+'   '+g.name+'    /    '+r.tr.uid,16,34,31,'#0c3537',700,'left',1220);
- text([...new Set(r.boxes.map(q=>getM(q).method))].join('、')+'    ·    全图边长 '+(g.px*g.um).toFixed(1)+' µm    ·    下排中心区域 ×'+zoom.toFixed(2)+'    ·    橙色轮廓需复核',W-16,34,23,'#365d5a',500,'right',1320);
+ text([...new Set(r.boxes.map(q=>getM(q).method))].join(', ')+'    ·    Crop width '+(g.px*g.um).toFixed(1)+' µm    ·    Detail row ×'+zoom.toFixed(2)+'    ·    Review orange contours',W-16,34,23,'#365d5a',500,'right',1320);
  rect(12,65,W-24,2,'#d8e7e4');
  const base=diameter(g,readAt(r,r.boxes[0]));
  for(let i=0;i<7;i++){
@@ -338,7 +338,7 @@ function contactLayout(g,r,text,rect){
   text('Day '+(i+1),mid,93,26,'#123e40',700,'center');
   rect(x,114,360,360,'#f0f5f4');rect(x,482,360,360,'#f0f5f4');
   text(a.text,mid,881,29,'#123737',700,'center');
-  const msg='相对 Day 1   '+(100*a.d/base).toFixed(1)+'%';
+  const msg='Relative to Day 1   '+(100*a.d/base).toFixed(1)+'%';
   text(msg,mid,924,23,'#146b62',600,'center')
  }
  return detailSpan
@@ -400,13 +400,13 @@ function contactVector(g,r,parts){
  }
  return new Blob(['<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="180mm" height="'+180*960/2616+'mm" viewBox="0 0 2616 960" xml:space="preserve" font-family="Arial, Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif"><defs>',...defs,'</defs>',...labels,...cells,'</svg>'],{type:'image/svg+xml'})
 }
-function montageName(g,r){return pad(groups.indexOf(g)+1)+'_'+safe(g.name)+'_'+r.tr.uid+'_七日对照.png'}
+function montageName(g,r){return pad(groups.indexOf(g)+1)+'_'+safe(g.name)+'_'+r.tr.uid+'_Series.png'}
 async function rowPicture(g,r){
  verifySelection([g],r);
  const c=contact(g,r);
  for(let i=0;i<7;i++){
   const q=r.boxes[i];
-  progress('绘制七日对照',r.tr.uid+' · Day '+(i+1),i/7);
+  progress('Rendering image series',r.tr.uid+' · Day '+(i+1),i/7);
   const src=await load(g.files[i]),raw=mkCanvas(src,q,g.px);
   fillContact(c,g,r,i,raw,q,getM(q));raw.width=1
  }
@@ -428,7 +428,7 @@ const cache=new Map(),meta=new WeakMap();
 // Random access to page 1 of TIFF / BigTIFF. Read compressed blocks on demand.
 // The thumbnail is box-sampled in source coordinates, so no seams from tile rounding.
 async function openTileTiff(file) {
-  const MiB=1048576, invalid='TIFF 目录或图像块不完整';
+  const MiB=1048576, invalid='TIFF directory or image block incomplete';
   function check(ok, why=invalid){ if(!ok) throw Error(why); }
   let look=new Uint8Array(0), base=-1;
   async function bytes(pos,n){
@@ -442,11 +442,11 @@ async function openTileTiff(file) {
   }
   const view=a=>new DataView(a.buffer,a.byteOffset,a.byteLength);
   const hdr=view(await bytes(0,16)), sig=hdr.getUint16(0), le=sig===0x4949;
-  check(le||sig===0x4d4d,'无法识别 TIFF 文件头');
+  check(le||sig===0x4d4d,'Unrecognized TIFF header');
   const u16=(v,p)=>v.getUint16(p,le), u32=(v,p)=>v.getUint32(p,le);
-  function u64(v,p){const n=Number(v.getBigUint64(p,le));check(Number.isSafeInteger(n),'BigTIFF 偏移超出安全范围');return n;}
+  function u64(v,p){const n=Number(v.getBigUint64(p,le));check(Number.isSafeInteger(n),'BigTIFF offset outside safe range');return n;}
   const version=u16(hdr,2), big=version===43;
-  check(version===42 || (big && u16(hdr,4)===8 && u16(hdr,6)===0),'不支持此 TIFF 文件头');
+  check(version===42 || (big && u16(hdr,4)===8 && u16(hdr,6)===0),'Unsupported TIFF header');
   const ptr=big?u64:u32, word=big?8:4, countBytes=big?8:2, entry=big?20:12;
   const dir=ptr(hdr,word);
   check(dir>=2*word);
@@ -455,12 +455,12 @@ async function openTileTiff(file) {
   const table=await bytes(dir+countBytes,entry*items+word), dv=view(table);
   const tags=new Map(), warnings=[];
   for(let p=0;p<entry*items;p+=entry)tags.set(u16(dv,p),p);
-  if(ptr(dv,entry*items))warnings.push('多页 TIFF 仅读首页');
+  if(ptr(dv,entry*items))warnings.push('Only the first page of this multipage TIFF will be read');
   async function values(tag,cap=16){
     if(!tags.has(tag))return [];
     const p=tags.get(tag), typ=u16(dv,p+2), n=ptr(dv,p+4), val=p+4+word;
     const step=({1:1,2:1,3:2,4:4,7:1,16:8})[typ];
-    check(step && n>0,'不支持 TIFF 标签类型 '+tag);
+    check(step && n>0,'Unsupported TIFF tag type '+tag);
     const str=tag===270||tag===306, blob=tag===347;
     check((str||blob)?step===1:([1,3,4,16].includes(typ)&&n<=cap));
     const len=Math.min(cap,n)*step;
@@ -475,32 +475,32 @@ async function openTileTiff(file) {
   }
   const scalar=async(t,d)=>(await values(t,1))[0]??d;
   const w=await scalar(256),h=await scalar(257),samples=await scalar(277,1);
-  check(w>0 && h>0 && w<=250000 && h<=250000 && w*h<=16000000000,'单页过大或尺寸无效，请分区导出');
+  check(w>0 && h>0 && w<=250000 && h<=250000 && w*h<=16000000000,'Page too large or invalid dimensions. Export smaller regions.');
   const photo=await scalar(262), bits=await values(258), depth=bits[0], compression=await scalar(259,1), predictor=await scalar(317,1);
   const jpeg=compression===7, extra=samples===4?(await values(338))[0]||0:0;
-  check(await scalar(274,1)===1,'请将图像方向转正后另存为 TIFF');
-  check(await scalar(284,1)===1 && await scalar(266,1)===1,'分色平面或逆位序 TIFF 请转为交错 RGB');
-  check((samples===1 && (photo===0||photo===1)) || ((samples===3||samples===4) && photo===2) || (jpeg && photo===6 && samples===3),'仅支持灰度和 RGB 彩色 TIFF');
-  check([8,16].includes(depth) && bits.every(b=>b===depth) && (await values(339)).every(x=>x===1),'仅支持 8 位或 16 位无符号整数 TIFF');
-  check([1,5,7,8,32946,32773].includes(compression),'压缩格式不兼容，请使用 LZW、Deflate、PackBits、标准 JPEG 或无压缩 TIFF');
-  check([1,2].includes(predictor) && (!jpeg || (depth===8 && samples!==4 && predictor===1)),'不支持此预测编码或 JPEG 通道');
-  if(depth===16)warnings.push('16 位按全量程转 8 位供分析及 PNG 显示');
-  if(extra===0 && samples===4)warnings.push('仅读前三个 RGB 通道');
+  check(await scalar(274,1)===1,'Correct the image orientation and save as TIFF');
+  check(await scalar(284,1)===1 && await scalar(266,1)===1,'Planar or reverse-bit-order TIFF must be converted to interleaved RGB');
+  check((samples===1 && (photo===0||photo===1)) || ((samples===3||samples===4) && photo===2) || (jpeg && photo===6 && samples===3),'Only grayscale and RGB TIFF files are supported');
+  check([8,16].includes(depth) && bits.every(b=>b===depth) && (await values(339)).every(x=>x===1),'Only 8-bit and 16-bit unsigned integer TIFF files are supported');
+  check([1,5,7,8,32946,32773].includes(compression),'Unsupported compression. Use LZW, Deflate, PackBits, standard JPEG or uncompressed TIFF');
+  check([1,2].includes(predictor) && (!jpeg || (depth===8 && samples!==4 && predictor===1)),'Unsupported predictor or JPEG channels');
+  if(depth===16)warnings.push('16-bit data mapped to 8 bits for analysis and PNG display');
+  if(extra===0 && samples===4)warnings.push('Reading only the first three RGB channels');
   const tiled=tags.has(324);
   const tw=tiled?await scalar(322):w, th=tiled?await scalar(323):Math.min(h,await scalar(278,h));
   check(tw>0 && th>0 && tw<=262144 && th<=262144);
   const cols=Math.ceil(w/tw), rows=Math.ceil(h/th), count=cols*rows;
-  check(count<=2097152,'TIFF 块数过多，请用 512 或 1024 像素分块导出');
+  check(count<=2097152,'TIFF has too many blocks. Export with 512 or 1024 pixel tiles');
   const offsets=await values(tiled?324:273,count), sizes=await values(tiled?325:279,count);
   check(offsets.length===count && (sizes.length===count || (!sizes.length && compression===1)));
   const rowBytes=tw*samples*(depth/8);
-  if(compression!==1)check(rowBytes*th<=96*MiB,'单个压缩块解压后超过 96 MiB，请另存为分块 TIFF 或无压缩 TIFF');
+  if(compression!==1)check(rowBytes*th<=96*MiB,'An uncompressed block exceeds 96 MiB. Save as tiled TIFF or uncompressed TIFF');
   const jpgTables=jpeg?await values(347,4*MiB):[];
   const desc=(await values(270,2*MiB))[0]||'';
   const pixels=desc.match(/<(?:[\w.-]+:)?Pixels\b[^>]*>/i)?.[0]||'';
   const attr=k=>pixels.match(new RegExp('\\b'+k+'\\s*=\\s*["\x27]([^"\x27]+)["\x27]','i'))?.[1];
   const exact=(!attr('SizeX')||+attr('SizeX')===w)&&(!attr('SizeY')||+attr('SizeY')===h);
-  if(!exact)warnings.push('OME 图幅尺寸不符，请手动标定');
+  if(!exact)warnings.push('OME dimensions do not match. Calibrate manually.');
   function pitch(axis){
     const k='PhysicalSize'+axis;
     const unit=(attr(k+'Unit')??'µm').trim().toLowerCase().replace(/&(?:#0*181|#x0*b5|#0*956|#x0*3bc|micro);|μ/g,'µ');
@@ -508,9 +508,9 @@ async function openTileTiff(file) {
     return exact && Number.isFinite(v) && v>0 ? v : null;
   }
   const umX=pitch('X'), umY=pitch('Y'),um=umY||!attr('PhysicalSizeY')?umX:null;
-  if(um&&!umY)warnings.push('OME 仅提供横向标定，已按方形像素处理，请确认横纵间距相同');
-  if(exact&&!um&&(umX||umY||attr('PhysicalSizeX')||attr('PhysicalSizeY')))warnings.push('OME 标定不全或单位无法识别，请核实方形像素及手动标定');
-  check(!(um&&umY && Math.abs(umY/um-1)>.01),'OME 的横纵像素比例不同，请先重采样为方形像素');
+  if(um&&!umY)warnings.push('OME only specifies horizontal pixel size. Assuming square pixels. Verify equal X and Y spacing.');
+  if(exact&&!um&&(umX||umY||attr('PhysicalSizeX')||attr('PhysicalSizeY')))warnings.push('OME calibration is incomplete or uses unknown units. Check pixel shape and calibrate manually.');
+  check(!(um&&umY && Math.abs(umY/um-1)>.01),'OME specifies unequal X and Y pixel sizes. Resample to square pixels first.');
   // Date.parse silently normalizes dates such as February 30.
   function stamp(raw=''){
     const value=raw.trim().replace(/^(\d{4}):(\d{2}):(\d{2}) /,'$1-$2-$3T')
@@ -528,27 +528,27 @@ async function openTileTiff(file) {
   }
   // JPEG-in-TIFF may split quantization and Huffman tables from individual tiles.
   async function jpegBlock(src,nr){
-    check(src[0]===255 && src[1]===216,'JPEG 图块缺少文件头');
+    check(src[0]===255 && src[1]===216,'JPEG tile has no header');
     const pieces=[src.subarray(0,2)];
     if(jpgTables.length){
-      check(jpgTables[0]===255 && jpgTables[1]===216 && jpgTables.at(-2)===255 && jpgTables.at(-1)===217,'JPEG 共享表异常');
+      check(jpgTables[0]===255 && jpgTables[1]===216 && jpgTables.at(-2)===255 && jpgTables.at(-1)===217,'JPEG shared tables invalid');
       pieces.push(jpgTables.subarray(2,-2));
     }
     let ok=false, adobe=false;
     for(let p=2;p+4<src.length;){
-      check(src[p++]===255,'JPEG 图块标记无效');
+      check(src[p++]===255,'JPEG tile marker invalid');
       while(src[p]===255)p++;
       const type=src[p++], size=src[p]*256+src[p+1];
       if(type===218)break;
       check(size>=2 && p+size<=src.length);
       if(type===238)adobe=true;
       if([192,193,194].includes(type)){
-        check(!ok && size>=8 && src[p+2]===8 && src[p+3]*256+src[p+4]===nr && src[p+5]*256+src[p+6]===tw && src[p+7]===samples,'JPEG 图块与 TIFF 尺寸不一致');
+        check(!ok && size>=8 && src[p+2]===8 && src[p+3]*256+src[p+4]===nr && src[p+5]*256+src[p+6]===tw && src[p+7]===samples,'JPEG tile and TIFF dimensions differ');
         ok=true;
       }
       p+=size;
     }
-    check(ok && nr<=16384 && tw<=16384 && tw*nr<=24000000,'JPEG 图块过大或编码不兼容');
+    check(ok && nr<=16384 && tw<=16384 && tw*nr<=24000000,'JPEG tile too large or encoding unsupported');
     if(photo===2 && !adobe)pieces.push(Uint8Array.of(255,238,0,14,65,100,111,98,101,0,100,0,0,0,0,0));
     pieces.push(src.subarray(2));
     const bm=await createImageBitmap(new Blob(pieces,{type:'image/jpeg'}),{colorSpaceConversion:'none',imageOrientation:'none'});
@@ -569,9 +569,9 @@ async function openTileTiff(file) {
       const found=cache.get(key);cache.delete(key);cache.set(key,found);return found;
     }
     const need=nr*rowBytes, pos=offsets[index], len=sizes[index];
-    check(pos>=2*word && (len===undefined||len>0),'图像中存在空块，请用完整的拼接 TIFF 重新导出');
+    check(pos>=2*word && (len===undefined||len>0),'Empty block. Export the full stitched TIFF again');
     if(compression===1)check(len===undefined || len>=(row+nr)*rowBytes);
-    else check(len<=112*MiB,'TIFF 压缩块超过内存上限，请改用较小分块');
+    else check(len<=112*MiB,'TIFF compressed block exceeds the memory limit. Use smaller tiles.');
     const src=await bytes(pos+row*rowBytes,compression===1?need:len);
     let out;
     if(jpeg)out=await jpegBlock(src,nr);
@@ -612,7 +612,7 @@ async function openTileTiff(file) {
     return {taps,pos,to,lower};
   }
   function region(x,y,sw,sh){
-    check([x,y,sw,sh].every(Number.isSafeInteger)&&x>=0&&y>=0&&sw>0&&sh>0&&x+sw<=w&&y+sh<=h,'局部视野超出大图边界');
+    check([x,y,sw,sh].every(Number.isSafeInteger)&&x>=0&&y>=0&&sw>0&&sh>0&&x+sw<=w&&y+sh<=h,'Region extends beyond the stitched image.');
   }
   async function scan(X,Y,visit,progress){
     const x=X.pos[0],y=Y.pos[0],right=X.pos.at(-1)+1,bottom=Y.pos.at(-1)+1,sh=bottom-y;
@@ -639,7 +639,7 @@ async function openTileTiff(file) {
   }
   async function raster(x,y,sw,sh,ow,oh,progress){
     region(x,y,sw,sh);
-    check(ow<=16384 && oh<=16384 && ow*oh<=50000000,'单次读取范围过大，请减小局部视野');
+    check(ow<=16384 && oh<=16384 && ow*oh<=50000000,'Region too large to read at once. Reduce its size.');
     const X=axis(x,sw,ow), Y=axis(y,sh,oh), k=X.taps*Y.taps;
     const im=new ImageData(ow,oh), rgba=im.data, out=k===1?rgba:new Uint16Array(rgba.length);
     const step=jpeg?4:samples, alpha=samples===4 && extra!==0;
@@ -673,18 +673,18 @@ async function openTileTiff(file) {
     return c;
   }
   function thumb(maxSide,progress){
-    check(Number.isFinite(maxSide)&&maxSide>=1&&maxSide<=4096,'预览最长边应在 1–4096 像素内');
+    check(Number.isFinite(maxSide)&&maxSide>=1&&maxSide<=4096,'Set the longest preview side to 1–4096 pixels');
     const scale=Math.min(1,maxSide/Math.max(w,h));
     return raster(0,0,w,h,Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)),progress);
   }
-  const originalReason=samples!==1 && samples!==3?'多余通道或透明通道不能无损另存为灰度或 RGB':jpeg?'JPEG 压缩的 TIFF 无法保证还原原始采样值':'';
+  const originalReason=samples!==1 && samples!==3?'Extra or alpha channels cannot be preserved in grayscale or RGB':jpeg?'JPEG-compressed TIFF cannot guarantee original sample values':'';
   // One contiguous, uncompressed OME-TIFF strip. Preserve source endianness,
   // sample depth and photometric interpretation, even for WhiteIsZero.
   async function original(x,y,sw,sh,pitchOverride){
     region(x,y,sw,sh);
     check(!originalReason,originalReason);
-    check(sw*sh<=32000000,'原始裁图过大，请减小视野');
-    if(pitchOverride!=null)check(Number.isFinite(pitchOverride) && pitchOverride>0,'原图标定值无效');
+    check(sw*sh<=32000000,'Source crop too large. Reduce the field size.');
+    if(pitchOverride!=null)check(Number.isFinite(pitchOverride) && pitchOverride>0,'Invalid source calibration');
     const dx=pitchOverride??um,dy=pitchOverride??umY??dx;
     const bpp=samples*depth/8, raw=new Uint8Array(sw*sh*bpp);
     await scan(axis(x,sw,sw),axis(y,sh,sh),(data,left,offsetY,i0,i1,j0,j1)=>{
@@ -708,7 +708,7 @@ async function openTileTiff(file) {
       // X/Y resolution in px/cm for readers that do not interpret OME XML.
       function resolution(umValue){
         const value=1e4/umValue, den=Math.min(1000000,Math.floor(0xffffffff/value)), num=Math.round(den*value);
-        check(den>=1 && num>=1 && num<=0xffffffff,'标定值超出 TIFF 分辨率范围');
+        check(den>=1 && num>=1 && num<=0xffffffff,'Calibration exceeds the TIFF resolution range');
         return [num,den];
       }
       fields.push([282,5,resolution(dx)],[283,5,resolution(dy)],[296,3,[3]]);
@@ -734,7 +734,7 @@ async function openTileTiff(file) {
     });
     return new Blob([head.buffer,raw],{type:'image/tiff'});
   }
-  return {w,h,um,umX,umY,date,dateSource:date?dateSource:"",depth,tiled,big,compression,warning:warnings.join('，'),thumb,read:(x,y,a,b)=>raster(x,y,a,b,a,b),original,originalReason,close};
+  return {w,h,um,umX,umY,date,dateSource:date?dateSource:"",depth,tiled,big,compression,warning:warnings.join(', '),thumb,read:(x,y,a,b)=>raster(x,y,a,b,a,b),original,originalReason,close};
 }
 
 // Coordinates are native pixels. Never resample a source image for measurement.
@@ -742,7 +742,7 @@ const Scene = (()=>{
  const {round,min,max,hypot,abs,floor,cos,sin}=Math,deg=Math.PI/180;
  function plane(reader,canvas,step){
   const w=round(reader.w/step),h=round(reader.h/step),c=cv(w,h),k=ctx(c);
-  if(min(w,h)<12)throw Error('拼接图过于狭长，请分成数段后分析。');
+  if(min(w,h)<12)throw Error('The stitched image is too narrow. Split it into sections.');
   k.imageSmoothingQuality='high';k.drawImage(canvas,0,0,w,h);
   const p=k.getImageData(0,0,w,h).data,g=new Float32Array(w*h),a=new Float32Array(g.length);
   for(let i=0;i<g.length;i++)g[i]=(p[i*4]+2*p[i*4+1]+p[i*4+2])*.25;
@@ -853,7 +853,7 @@ const Scene = (()=>{
     if(chain&&(!direct||direct.score<.4&&link.score>direct.score+.14))use=chain;
     if(direct&&chain&&hypot(direct.x-chain.x,direct.y-chain.y)>.09*min(a.w,a.h)&&abs(direct.score-link.score)<.13)use=null
    }
-   if(!use)throw Error('Day '+(i+1)+' 缺乏可靠的整体对应。可用“逐日定位”在七张图上分别点同一处，再做局部追踪。');
+   if(!use)throw Error('Day '+(i+1)+' has no reliable global match. Mark the same landmark in each frame for local tracking.');
    T.push(use)
   }
   return T
@@ -887,22 +887,22 @@ const Scene = (()=>{
  }
  async function locate(stack,side,px,limit,anchors,manual,update){
   const A=stack[0],L=min(side,...stack.map(q=>min(q.w,q.h)));
-  if(L<px)throw Error('局部视野不足以容纳所选正方形，请核对 µm/像素或减小边长。');
+  if(L<px)throw Error('Region too small for the requested square. Check µm/px or reduce the crop size.');
   const windowAt=(day,p,confidence)=>({x:clamp(round(p.x-L/2),0,stack[day].w-L),y:clamp(round(p.y-L/2),0,stack[day].h-L),w:L,h:L,confidence});
   if(manual){
-   if(anchors.length!==7||!Array.from(anchors).every(Boolean))throw Error('请在七张预览中各点击一次相同位置。');
-   return {frames:[{rects:anchors.map((p,j)=>windowAt(j,p,null))}],tested:1,shared:1,mode:'逐日定位'}
+   if(anchors.length!==7||!Array.from(anchors).every(Boolean))throw Error('Click the same landmark in each of the seven previews.');
+   return {frames:[{rects:anchors.map((p,j)=>windowAt(j,p,null))}],tested:1,shared:1,mode:'Per-frame landmarks'}
   }
-  const motion=await path(stack,i=>update('全图配准 · Day '+(i+1),i/13));
+  const motion=await path(stack,i=>update('Field registration · Day '+(i+1),i/13));
   const grid=anchors.slice(),spacing=max(L-px-60,L*.39);
   if(!grid.length){
    const xs=axis(A.w,L,spacing),ys=axis(A.h,L,spacing);
-   if(xs.length*ys.length>6000||L/A.planes.at(-1).step<26)throw Error('这张图太大，预览无法区分局部细节。请选择“逐日定位”，或按同一范围分区导出。');
+   if(xs.length*ys.length>6000||L/A.planes.at(-1).step<26)throw Error('Preview detail is insufficient. Mark a landmark per frame or export matching smaller regions.');
    for(const y of ys)for(const x of xs)grid.push({x,y})
   }
   const candidates=[];
   for(const [n,p] of grid.entries()){
-   if(n%8===0){update('筛查共同视野 '+(n+1)+' / '+grid.length,.5+.48*n/grid.length);await delay(1)}
+   if(n%8===0){update('Checking shared regions '+(n+1)+' / '+grid.length,.5+.48*n/grid.length);await delay(1)}
    const rects=[windowAt(0,p,1)],strength=[];let prev=p,rms=0;
    for(let i=1;i<7;i++){
     const B=stack[i],expected=predict(A,B,p,motion[i]);
@@ -921,14 +921,14 @@ const Scene = (()=>{
     candidates.push({rects,p,score,quality:score*(.55+.45*min(1,rms/96))})
    }
   }
-  if(!candidates.length)throw Error('未找到 7 张图都能确认的局部区。请试用“逐日定位”圈定共同位置，或核实照片是否为同一孔。');
+  if(!candidates.length)throw Error('No shared region found in all 7 frames. Mark a landmark in each frame or check that the images show the same well.');
   const shared=candidates.length,frames=[];
   while(frames.length<limit&&candidates.length){
    const quality=q=>anchors.length?1:q.quality*(.57+.43*min(1,...frames.map(t=>hypot(t.p.x-q.p.x,t.p.y-q.p.y)/L)));
    let i=0;for(let j=1;j<candidates.length;j++)if(quality(candidates[j])>quality(candidates[i]))i=j;
    frames.push(candidates.splice(i,1)[0])
   }
-  return {frames,motion,tested:grid.length,shared,mode:anchors.length?'首图选区':'自动筛查'}
+  return {frames,motion,tested:grid.length,shared,mode:anchors.length?'First-frame regions':'Automatic search'}
  }
  function prepare(stack){
   const size=max(...stack.map(s=>max(s.w,s.h)));
@@ -951,8 +951,8 @@ const tiffName=f=>/\.(?:tiff?|btf|tf8|bigtiff)$/i.test(f.name);
 // Inspect headers before a browser bitmap is allocated. Width and height here
 // are stored dimensions. The first decode establishes display orientation.
 async function photoHeader(file){
- if(file.size>150*1024**2)throw Error('图片超过 150 MiB，请改用分块 TIFF 或 BigTIFF。');
- const invalid=()=>{throw Error('无法识别图片头，请核对格式或重新导出原图。')};
+ if(file.size>150*1024**2)throw Error('Image exceeds 150 MiB. Use tiled TIFF or BigTIFF.');
+ const invalid=()=>{throw Error('Unrecognized image header. Check the format or export again.')};
  const first=async n=>new DataView(await file.slice(0,n).arrayBuffer());
  let d=await first(4096),w,h,warning='';
  if(d.byteLength<24)invalid();
@@ -960,10 +960,10 @@ async function photoHeader(file){
  if(v(0)===0x89504e47&&v(4)===0x0d0a1a0a&&v(8)===13&&v(12)===0x49484452){
   w=v(16);h=v(20);
   if(d.byteLength<58)invalid();
-  if(a(24)===16)warning='16 位 PNG 按浏览器解码为 8 位。保留原位深请提供 TIFF。';
+  if(a(24)===16)warning='16-bit PNG decoded by the browser at 8 bits. To preserve the source bit depth, use TIFF.';
   for(let i=33;i+8<=d.byteLength;i+=12+v(i)){
    if(i+v(i)+24>file.size)invalid();
-   if(v(i+4)===0x6163544c)throw Error('请将动画 PNG 另存为单张静态图片。');
+   if(v(i+4)===0x6163544c)throw Error('Save animated PNG as a single still image.');
    if(v(i+4)===0x49444154)break
   }
  }else if(u(0)===0xffd8){
@@ -986,7 +986,7 @@ async function photoHeader(file){
   else if(v(14,true)>=40){w=d.getInt32(18,true);h=Math.abs(d.getInt32(22,true))}
  }else if(v(0)===0x52494646&&v(8)===0x57454250&&d.byteLength>=30){
   if(v(12)===0x56503858){
-   if(a(20)&2)throw Error('请将动态 WebP 另存为单张静态图片。');
+   if(a(20)&2)throw Error('Save animated WebP as a single still image.');
    w=1+u(24,true)+65536*a(26);h=1+u(27,true)+65536*a(29)
   }else if(v(12)===0x5650384c&&a(20)===0x2f){
    const bits=v(21,true);w=1+(bits&16383);h=1+((bits>>>14)&16383)
@@ -995,7 +995,7 @@ async function photoHeader(file){
   }
  }
  if(!(w>0&&h>0))invalid();
- if(w*h>84000000||Math.max(w,h)>32000)throw Error('图片超过 8400 万像素或单边超过 32000 px，请改用分块 TIFF。');
+ if(w*h>84000000||Math.max(w,h)>32000)throw Error('Image exceeds 84 million pixels or a side exceeds 32000 px. Use tiled TIFF.');
  return {w,h,warning}
 }
 let photoQueue=Promise.resolve();
@@ -1007,7 +1007,7 @@ async function photoSource(file){
   const run=photoQueue.then(async()=>{
    const image=await createImageBitmap(file,{imageOrientation:'from-image'});
    try{
-    if(!((image.width===w&&image.height===h)||(image.width===h&&image.height===w)))throw Error('图片头与解码尺寸不一致。');
+    if(!((image.width===w&&image.height===h)||(image.width===h&&image.height===w)))throw Error('Image header and decoded dimensions disagree.');
     src.w=image.width;src.h=image.height;
     const info=meta.get(file);
     if(info){info.width=src.w;info.height=src.h}
@@ -1020,7 +1020,7 @@ async function photoSource(file){
  const src={w,h,warning,date:'',um:null,close(){},
   read(x=0,y=0,a,b){return withImage(image=>{
    a??=src.w;b??=src.h;
-   if(x<0||y<0||a<1||b<1||x+a>src.w||y+b>src.h)throw Error('局部视野超出图片范围。');
+   if(x<0||y<0||a<1||b<1||x+a>src.w||y+b>src.h)throw Error('Region extends beyond the image.');
    const c=cv(a,b),k=ctx(c);k.imageSmoothingEnabled=false;k.drawImage(image,-x,-y);return c
   })},
   thumb(side){return withImage(image=>{
@@ -1039,7 +1039,7 @@ async function mosaicSource(file){
   src.file=file;return src
  })();
  sourcePromises.set(file,job);
- try{return await job}catch(e){sourcePromises.delete(file);throw Error(file.name+'　'+e.message)}
+ try{return await job}catch(e){sourcePromises.delete(file);throw Error(file.name+' '+e.message)}
 }
 let large=false,scene=null,anchors=[],pickDay=0,plan=null;
 function resetMap(){
@@ -1049,9 +1049,9 @@ function resetMap(){
 }
 function sceneMode(on){
  if(working||large===on)return;
- if(on&&(staged.length>1||staged.some(g=>g.files.some(f=>f.inPptx))))return toast('请先清空批量输入或 PPTX，再切换到拼接大图并导入 7 张原图。');
+ if(on&&(staged.length>1||staged.some(g=>g.files.some(f=>f.inPptx))))return toast('Clear the batch or PPTX before switching to stitched mode and importing 7 source images.');
  if(on&&groups.length&&!askReset())return;
- if(!on&&staged.length&&!confirm('退出大图模式会清空这组大图及分析结果，继续吗？'))return;
+ if(!on&&staged.length&&!confirm('Leaving stitched mode will clear these images and results. Continue?'))return;
  if(!on&&staged.length){staged=[];$('fallback').value=''}
  tileRevision++;groups=[];gi=0;review=false;all=false;show('staging');
  resetMap();large=on;cache.clear();stage()
@@ -1060,22 +1060,22 @@ function syncMode(){
  for(const [id,on] of [['normalMode',!large],['largeMode',large]]){
   $(id).classList.toggle('chosen',on);$(id).setAttribute('aria-pressed',String(on))
  }
- txt('modeInfo',large?'每次导入同一孔、同一倍率的 7 张已拼接图。优先使用分块 TIFF / BigTIFF。':'常规 4× / 10× 明场照片或 PPTX');
+ txt('modeInfo',large?'Import 7 stitched images from one well at the same magnification. Prefer tiled TIFF / BigTIFF.':'Standard 4× / 10× brightfield images or PPTX');
  show('bigPanel',large);show('folderBtn',!large);
- txt('dropTitle',large?'拖入 7 张拼接大图':'将图片或 PPTX 拖到这里');
- txt('dropHint',large?'先定位重叠区域，再从源文件按原像素裁取。支持 TIFF、BigTIFF。其他格式限 8400 万像素、单边 32000 px、150 MiB。':'支持 TIFF、PNG、JPG、BMP、WebP 及规则排版的 PPTX');
- txt('selectText',large?'选择拼接大图':'选择照片或 PPTX');
+ txt('dropTitle',large?'Drop 7 stitched images':'Drop images or PPTX here');
+ txt('dropHint',large?'Find overlapping regions, then crop at source resolution. Supports TIFF, BigTIFF. Other formats are limited to 84 million pixels, maximum side 32000 px, 150 MiB.':'Supports TIFF, PNG, JPG, BMP, WebP and regularly spaced grids in PPTX');
+ txt('selectText',large?'Select stitched images':'Select images or PPTX');
  $('edge').disabled=large;
  if(large)$('edge').value='skip';
  if(!large)return;
  const files=staged[0]?.files||[],done=groups.length>0,mode=$('regionMode').value;
- txt('stageTitle',done?'大图 · 已精查 '+groups.length+' 个局部视野':'拼接大图　'+files.length+' / 7');
- txt('intro','每个时间点一张大图。请选择同一倍率和像素间距，允许画布宽高不同。排序后请核对 Day 1 至 Day 7。');
- txt('runText',done?'重新分析大图':'定位并分析');
- $('showScene').disabled=files.length!==7;txt('showScene',$('sceneView').hidden?'查看大图':'收起大图');
+ txt('stageTitle',done?'Mosaic · Analyzed '+groups.length+' local fields':'Stitched images '+files.length+' / 7');
+ txt('intro','Use one image per time point with matching magnification and pixel size. Canvas dimensions can differ. Verify Day 1 to Day 7.');
+ txt('runText',done?'Reanalyze mosaic':'Locate and analyze');
+ $('showScene').disabled=files.length!==7;txt('showScene',$('sceneView').hidden?'View mosaic':'Hide mosaic');
  show('reviseScene',done);$('regionMode').disabled=done;$('maxFields').disabled=done;
  show('capLabel',mode==='auto');show('clearPins',mode!=='auto'&&!done);
- txt('pinHint',done?plan.mode+' · 检查 '+plan.tested+' 区，匹配 '+plan.shared+' 区，精查 '+groups.length+' 区。排名限于精查范围。':mode==='auto'?'自动寻找共同区域。精查范围更大时耗时增加。':mode==='pin'?'点 Day 1 图添加局部中心，再点同处删除。可指定 1–24 处。':'按顺序在每张图点击同一处地标。已定位 '+anchors.filter(Boolean).length+' / 7。');
+ txt('pinHint',done?plan.mode+' · Checked '+plan.tested+' regions, matched '+plan.shared+' regions, analyzed '+groups.length+' regions. Ranking covers analyzed regions only.':mode==='auto'?'Search for overlapping regions automatically. Larger search areas take longer.':mode==='pin'?'Click Day 1 to add region centers. Click again to remove. Choose 1–24 locations.':'Click the same landmark in sequence on each image. Marked '+anchors.filter(Boolean).length+' / 7.');
 }
 // Matching thumbnails or reduced grayscale samples alone cannot establish duplication.
 // Compare decoded native pixels in bounded strips only when the previews match.
@@ -1093,7 +1093,7 @@ async function sameImage(a,b){
  }
  try{
   for(let y=0;y<h;y+=sh)for(let x=0;x<w;x+=sw){
-   if(cancelled)throw Error('已取消');
+   if(cancelled)throw Error('Cancelled');
    const width=Math.min(sw,w-x),height=Math.min(sh,h-y);
    const u=await pixels(A,x,y,width,height),v=await pixels(B,x,y,width,height);
    const p=new Uint32Array(u.buffer),q=new Uint32Array(v.buffer);
@@ -1104,15 +1104,15 @@ async function sameImage(a,b){
 }
 function completeInput(files){return files?.length===7&&Array.from(files).every(Boolean)}
 async function readScene(files){
- if(!completeInput(files))throw Error('请添加 7 张同一孔的拼接大图。');
+ if(!completeInput(files))throw Error('Add 7 stitched images from one well.');
  if(scene&&scene.every((s,i)=>s.file===files[i]))return;
  resetMap();const stack=[];
  try{
  for(let i=0;i<7;i++){
-  const source=await mosaicSource(files[i]),report=v=>progress('读取拼接图','Day '+(i+1)+' / 7 · '+source.w+' × '+source.h+' px',(i+v)/7);
+  const source=await mosaicSource(files[i]),report=v=>progress('Reading stitched image','Day '+(i+1)+' / 7 · '+source.w+' × '+source.h+' px',(i+v)/7);
   report(0);await delay(2);
   try{source.small=await source.thumb(1728,report);stack.push(source)}
-  catch(e){throw Error('Day '+(i+1)+' · '+files[i].name+'　'+e.message)}
+  catch(e){throw Error('Day '+(i+1)+' · '+files[i].name+' '+e.message)}
   finally{source.close()}
  }
  const keys=[];
@@ -1121,7 +1121,7 @@ async function readScene(files){
   for(let j=0;j<keys.length;j++){
    const x=keys[j];
    if(stack[j].w===s.w&&stack[j].h===s.h&&x.length===bytes.length&&bytes.every((e,i)=>e===x[i])&&await sameImage(stack[j].file,s.file))
-    throw Error('Day '+(j+1)+' 与 Day '+(keys.length+1)+' 在 8 位分析图上完全相同，请检查重复输入及原图位深。')
+    throw Error('Day '+(j+1)+' and Day '+(keys.length+1)+' have identical 8-bit analysis images. Check for duplicates and verify source bit depth.')
   }
   keys.push(bytes)
  }
@@ -1165,14 +1165,14 @@ function paintMap(day=pickDay,output=false,scope=groups){
  }
  k.restore();if(output)return c;
  $('dayPick').value=String(day);
- txt('sceneHead',s.w+' × '+s.h+' px　'+(s.um?s.um.toFixed(5)+' µm/px':'请确认手动标定'));
- txt('sceneInfo',plan?'点击下方区域编号查看对应目标。青色框内有入选目标。':s.file.name);
+ txt('sceneHead',s.w+' × '+s.h+' px '+(s.um?s.um.toFixed(5)+' µm/px':'Verify manual calibration'));
+ txt('sceneInfo',plan?'Click a region ID to view objects. Teal boxes contain selected objects.':s.file.name);
  const chips=$('sceneChips');chips.replaceChildren();
- if(plan)groups.forEach((g,i)=>chips.append(button(g.name+' · '+g.full.length+' 球',()=>{gi=i;boardView=false;review=!g.full.length;zoneFilter='';all=true;draw();$('results').scrollIntoView({block:'start'})},'sm '+(g.full.length?'':'dim'))));
+ if(plan)groups.forEach((g,i)=>chips.append(button(g.name+' · '+g.full.length+' objects',()=>{gi=i;boardView=false;review=!g.full.length;zoneFilter='';all=true;draw();$('results').scrollIntoView({block:'start'})},'sm '+(g.full.length?'':'dim'))));
  syncMode()
 }
 function displayScene(){
- return task('准备大图',async()=>{await readScene(staged[0]?.files);show('sceneView');paintMap()})
+ return task('Preparing mosaic',async()=>{await readScene(staged[0]?.files);show('sceneView');paintMap()})
 }
 $('reviseScene').onclick=()=>{
  if(working||!askReset())return;
@@ -1187,13 +1187,13 @@ $('clearPins').onclick=()=>{anchors=[];pickDay=0;paintMap();syncMode()};
 $('sceneMap').onclick=e=>{
  if(!scene||working||plan)return;
  const mode=$('regionMode').value;
- if(mode==='auto')return toast('如要手选位置，请先选择“首图指定多个区域”或“逐日定位”。');
+ if(mode==='auto')return toast('Select first-frame regions or per-frame landmarks to choose positions manually.');
  const s=scene[pickDay],b=$('sceneMap').getBoundingClientRect();
  const p={x:rnd((e.clientX-b.left)*s.w/b.width),y:rnd((e.clientY-b.top)*s.h/b.height)};
  if(mode==='pin'){
-  if(pickDay!==0)return toast('在 Day 1 指定区域，其他日期自动匹配。');
+  if(pickDay!==0)return toast('Select Day 1 to set regions. Other frames are matched automatically.');
   const i=anchors.findIndex(q=>Math.hypot(q.x-p.x,q.y-p.y)<s.w*13/b.width);
-  if(i>=0)anchors.splice(i,1);else if(anchors.length<24)anchors.push(p);else toast('一次最多指定 24 个位置。')
+  if(i>=0)anchors.splice(i,1);else if(anchors.length<24)anchors.push(p);else toast('Select up to 24 locations.')
  }else {anchors[pickDay]=p;if(pickDay<6)pickDay++}
  paintMap()
 };
@@ -1201,10 +1201,10 @@ async function bigSources(){
  const files=staged[0].files,mode=$('regionMode').value;
  await readScene(files);
  const conf=config(staged[0],true);
- if(mode!=='auto'&&!anchors.filter(Boolean).length){show('sceneView');paintMap();throw Error('请先在拼接图中点击要查看的区域，再开始分析。')}
+ if(mode!=='auto'&&!anchors.filter(Boolean).length){show('sceneView');paintMap();throw Error('Click a region on the mosaic before starting analysis.')}
  const L=fieldSize(conf.um,conf.px);
- const report=(msg,v)=>progress('定位共同视野',msg,v);
- report('分析全图亮度与结构',0);await delay(5);
+ const report=(msg,v)=>progress('Locating shared field',msg,v);
+ report('Analyzing brightness and structure',0);await delay(5);
  let next;
  try{
   if(mode!=='manual')Scene.prepare(scene);
@@ -1231,15 +1231,15 @@ function excludeOverlaps(fields){
  // so that another window cannot silently reinstate the very same target.
  const vetoes=[];
  for(const g of fields)for(const r of [...g.full,...g.weak]){
-  const days=r.tr.points.flatMap((p,i)=>p?.status==='skip'||p?.measure?.method==='人工排除'?[i]:[]);
+  const days=r.tr.points.flatMap((p,i)=>p?.status==='skip'||p?.measure?.method==='Manual exclusion'?[i]:[]);
   if(!days.length)continue;
   const pts=r.tr.points.map((p,i)=>{
    if(!p||p.status==='review')return null;
    const s=g.frames[i].s,o=g.files[i].rect;
    return [(p.x+.5)*s+o.x,(p.y+.5)*s+o.y,p.r*s]
   });
-  r.manualExclusion='人工排除帧 '+days.map(i=>'D'+(i+1)).join('、');
-  if(!r.complete&&!r.why?.includes('人工排除'))r.why=[r.manualExclusion,r.why].filter(Boolean).join(' · ');
+  r.manualExclusion='Manual exclusion at '+days.map(i=>'D'+(i+1)).join(', ');
+  if(!r.complete&&!r.why?.includes('Manual exclusion'))r.why=[r.manualExclusion,r.why].filter(Boolean).join(' · ');
   vetoes.push({g,r,days,pts})
  }
  function sameExcludedTrack(a,g,pts){
@@ -1257,7 +1257,7 @@ function excludeOverlaps(fields){
   if(r.manualExclusion)continue; // checkGrowth retains explicit diameter exclusions.
   const pts=key(g,r),veto=vetoes.find(a=>sameExcludedTrack(a,g,pts));
   if(veto||seen.some(a=>a.g!==g&&pts.some((p,i)=>Math.hypot(p[0]-a.pts[i][0],p[1]-a.pts[i][1])<.52*(p[2]+a.pts[i][2])))){
-   r.why=veto?'与 '+veto.g.name+' / '+veto.r.tr.uid+' 的人工排除轨迹重合':'与其他视野的入选轨迹重合';
+   r.why=veto?'Overlaps a manually excluded track in '+veto.g.name+' / '+veto.r.tr.uid:'Overlaps a selected track in another field';
    r.complete=false;r.tr.checked=false;r.duplicate=true;
    g.full.splice(g.full.indexOf(r),1);g.weak.push(r)
   }else seen.push({pts,g})
@@ -1266,7 +1266,7 @@ function excludeOverlaps(fields){
   if(!r.n||r.duplicate||r.manualExclusion)continue;
   const pts=key(g,r);
   if(seen.some(a=>a.g!==g&&pts.filter((p,i)=>p&&a.pts[i]&&Math.hypot(p[0]-a.pts[i][0],p[1]-a.pts[i][1])<.52*(p[2]+a.pts[i][2])).length>=Math.ceil(.5*r.n))){
-   r.duplicate=true;r.tr.checked=false;r.why='与其他视野的入选轨迹重合'
+   r.duplicate=true;r.tr.checked=false;r.why='Overlaps a selected track in another field'
   }
  }
  for(const g of fields)for(const list of [g.full,g.weak])list.forEach((r,i)=>r.pos=i+1)
@@ -1292,9 +1292,9 @@ function originalXY(file,q){
 }
 // A TIFF cutout is reconstructed directly from decoded integer samples, never from canvas.
 async function rawTiff(z,dest,i,file,g,q){
- if(!tiffName(file))return '源为非 TIFF，提供解码 PNG';
+ if(!tiffName(file))return 'Source is not TIFF. Decoded PNG';
  const a=originalXY(file,q);
- if(q.outside)return '透明补边，未输出原位深 TIFF';
+ if(q.outside)return 'Transparent padding. No source-depth TIFF';
  let source=file.src;
  try{
   if(!source){
@@ -1302,11 +1302,11 @@ async function rawTiff(z,dest,i,file,g,q){
   }
   if(source.originalReason)return source.originalReason;
   const data=await source.original(a.left,a.top,g.px,g.px,g.um);
-  await z.add(dest+'/原位深TIFF/Day'+(i+1)+'.ome.tif',data);
-  return source.depth+' bit TIFF'
+  await z.add(dest+'/SourceDepthTIFF/Day'+(i+1)+'.ome.tif',data);
+  return source.depth+'-bit TIFF'
  }catch(e){
-  if(/ZIP32|已取消/.test(e.message))throw e;
-  return '未输出原位深 TIFF · '+e.message
+  if(/ZIP32|Cancelled/.test(e.message))throw e;
+  return 'No source-depth TIFF · '+e.message
  }finally{if(!file.src)source?.close()}
 }
 async function embedPNG(blob){
@@ -1318,26 +1318,26 @@ async function embedPNG(blob){
 // Native source tiles + vector overlays. No guessing for days with no match.
 async function reviewBook(){
  assertCurrent(groups);
- if(pendingGrowth())throw Error('请完成测量后再导出复核册。');
+ if(pendingGrowth())throw Error('Finish measurements before exporting the review.');
  const entries=groups.map(g=>auditRows(g).sort(Tracker.byFocus));
  const total=entries.reduce((n,list)=>n+list.length,0);
- if(!total)throw Error('暂无可逐帧核查的记录。可先查看视野与时间 CSV。');
- const start=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
-<title>微序 3.8 · 原图复核册</title>
-<style>*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0 auto;max-width:1450px;padding:20px 3% 55px;font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif;letter-spacing:.05px;color:#123936;font-variant-numeric:tabular-nums}a{color:#07685d;text-decoration:none}h1{font-size:29px;margin:7px 0}h2{font-size:21px;margin:5px 0}p{margin:4px 0 8px}header{border-top:5px solid #066d61;padding:16px 0}.guide{font-size:14px;color:#465f5c}section{margin-top:23px;scroll-margin-top:12px}article{margin:15px 0 24px;padding-top:12px;border-top:1px solid #c7d9d5;break-inside:avoid}strong{font-size:17px}aside{background:#edf6f3;padding:10px 13px;margin:12px 0}.grid{display:grid;grid-template-columns:repeat(7,minmax(115px,1fr));gap:6px;overflow:auto;text-align:center}.im{display:grid;position:relative;aspect-ratio:1;align-items:center;justify-content:center;background:#eff3f2;color:#778885}.im img,.im svg{position:absolute;left:0;top:0;width:100%;height:100%}.im svg{display:none;pointer-events:none}#outline:checked~main .mask,#rim:checked~main .rim{display:block}label{margin-right:20px;cursor:pointer}small{font-size:12.5px;color:#526e6c;display:block}b{font-size:15px}.issue{color:#954410}.ref{font-size:13px;color:#586966}table{border-collapse:collapse;width:100%;margin:10px 0 18px}th,td{text-align:right;padding:5px 10px;border-bottom:1px solid #dce6e3}th:first-child,td:first-child{text-align:left}th{font-weight:600;background:#edf6f3}nav{border:1px solid #dce6e3;padding:10px 16px}h2 a{float:right;font-size:14px;font-weight:400}input{accent-color:#08756b}code{font-size:12px}@media print{body{padding:0;font-size:12px}.grid{grid-template-columns:repeat(7,1fr);gap:3px}small,b{font-size:10px}a{color:inherit}section{break-before:page}}</style>
-<body id="top"><header><b>微序 3.8　/　原图复核册</b><h1>逐视野检查定位与测量</h1>`;
+ if(!total)throw Error('No frames available for review. See Fields and times CSV.');
+ const start=`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
+<title>Lung Adenocarcinoma Organoid Size and Growth Recognition 3.8.1 · Image review</title>
+<style>*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0 auto;max-width:1450px;padding:20px 3% 55px;font:15px/1.65 system-ui,Arial,sans-serif;letter-spacing:.05px;color:#123936;font-variant-numeric:tabular-nums}a{color:#07685d;text-decoration:none}h1{font-size:29px;margin:7px 0}h2{font-size:21px;margin:5px 0}p{margin:4px 0 8px}header{border-top:5px solid #066d61;padding:16px 0}.guide{font-size:14px;color:#465f5c}section{margin-top:23px;scroll-margin-top:12px}article{margin:15px 0 24px;padding-top:12px;border-top:1px solid #c7d9d5;break-inside:avoid}strong{font-size:17px}aside{background:#edf6f3;padding:10px 13px;margin:12px 0}.grid{display:grid;grid-template-columns:repeat(7,minmax(115px,1fr));gap:6px;overflow:auto;text-align:center}.im{display:grid;position:relative;aspect-ratio:1;align-items:center;justify-content:center;background:#eff3f2;color:#778885}.im img,.im svg{position:absolute;left:0;top:0;width:100%;height:100%}.im svg{display:none;pointer-events:none}#outline:checked~main .mask,#rim:checked~main .rim{display:block}label{margin-right:20px;cursor:pointer}small{font-size:12.5px;color:#526e6c;display:block}b{font-size:15px}.issue{color:#954410}.ref{font-size:13px;color:#586966}table{border-collapse:collapse;width:100%;margin:10px 0 18px}th,td{text-align:right;padding:5px 10px;border-bottom:1px solid #dce6e3}th:first-child,td:first-child{text-align:left}th{font-weight:600;background:#edf6f3}nav{border:1px solid #dce6e3;padding:10px 16px}h2 a{float:right;font-size:14px;font-weight:400}input{accent-color:#08756b}code{font-size:12px}@media print{body{padding:0;font-size:12px}.grid{grid-template-columns:repeat(7,1fr);gap:3px}small,b{font-size:10px}a{color:inherit}section{break-before:page}}</style>
+<body id="top"><header><b>LUAD Organoid 3.8.1 / Image review</b><h1>Check positions and measurements by field</h1>`;
  const headers=[],parts=[],checkRims=[],singleDrops=[];
  const num=x=>Number.isFinite(x)?x.toFixed(1):'—';
  let bytes=0;
  for(const [gi,g] of groups.entries()){
   const list=entries[gi],times=timingNotice([g]),ng=gi+1;
   const valid=list.filter(r=>r.qc.diam.every(d=>d>0)).length;
-  const name=pad(ng)+'　'+esc(g.name);
+  const name=pad(ng)+' '+esc(g.name);
   headers.push('<tr><td><a href="#f'+ng+'">'+name+'</a></td><td>'+g.graph.main.length+' / 7</td><td>'+g.candidates.length+'</td><td>'+g.extras.length+'</td><td>'+valid+'</td><td>'+g.full.length+'</td></tr>');
-  const starts=g.graph.main.map(n=>'D'+(n+1)).join('、');
-  const title='<section id="f'+ng+'"><h2><a href="#top">返回目录 ↑</a>'+name+'</h2><p>可配准时点　'+starts+'　·　标定 '+Number(g.um.toFixed(6))+' µm/像素</p>'+(times?'<small>'+esc(times)+'</small>':'');
+  const starts=g.graph.main.map(n=>'D'+(n+1)).join(', ');
+  const title='<section id="f'+ng+'"><h2><a href="#top">Contents ↑</a>'+name+'</h2><p>Registered frames '+starts+' · Calibration '+Number(g.um.toFixed(6))+' µm/px</p>'+(times?'<small>'+esc(times)+'</small>':'');
   parts.push(title);
-  if(!list.length){parts.push('<aside>没有符合复核条件的轨迹。请检查原图的视野重叠与对焦。</aside></section>');continue}
+  if(!list.length){parts.push('<aside>No tracks meet the review criteria. Check field overlap and focus.</aside></section>');continue}
   const widths=list.map(r=>{
    let size=132;
    for(const [i,q] of r.boxes.entries())if(measureAt(r,q)){
@@ -1350,10 +1350,10 @@ async function reviewBook(){
   });
   const tiles=list.map(()=>[]);
   for(let i=0;i<7;i++){
-   progress('制作原图复核册',g.name+' · '+(i+1)+' / 7',(gi+i/7)/groups.length);
+   progress('Building image review',g.name+' · '+(i+1)+' / 7',(gi+i/7)/groups.length);
    const f=g.files[i],src=await load(f);
    for(const [j,r] of list.entries()){
-    if(cancelled)throw Error('已取消');
+    if(cancelled)throw Error('Cancelled');
     const q=r.boxes[i],a=r.qc,d=a.diam[i],m=readAt(r,q);
     const matches=measureAt(r,q),w=widths[j],p=a.diam[i-1];
     let h='<div><strong>D'+(i+1)+'</strong><small>'+esc((known(f).date||'').replace('T',' ').slice(5,16))+'</small><div class="im">';
@@ -1361,55 +1361,55 @@ async function reviewBook(){
      const left=clamp(rnd(q.x-w/2),0,src.width-w),top=clamp(rnd(q.y-w/2),0,src.height-w);
      const tile=mkCanvas(src,{left,top},w),encoded=await embedPNG(await png(tile));tile.width=1;
      bytes+=encoded.length;
-     if(bytes>190*1024*1024)throw Error('复核册超过 190 MB，请按较少视野分批处理。');
+     if(bytes>190*1024*1024)throw Error('Review exceeds 190 MB. Process fewer fields per batch.');
      const xy=originalXY(f,{...q,left,top});
-     h+='<img alt="D'+(i+1)+' 局部原图" loading="lazy" data-left="'+xy.left+'" data-top="'+xy.top+'" data-size="'+w+'" src="data:image/png;base64,'+encoded+'">';
+     h+='<img alt="D'+(i+1)+' source region" loading="lazy" data-left="'+xy.left+'" data-top="'+xy.top+'" data-size="'+w+'" src="data:image/png;base64,'+encoded+'">';
      const layer=(kind,body)=>'<svg class="'+kind+'" viewBox="0 0 '+w+' '+w+'" fill="none" stroke-width="'+(w/120)+'">'+body+'</svg>';
      if(d)h+=layer('mask','<polygon stroke="#00edce" points="'+m.poly.map(([x,y])=>(x-left)+','+(y-top)).join(' ')+'"/>');
      const z=q.p.rim;
      if(z)h+=layer('rim','<circle stroke="#ffc148" stroke-dasharray="3 2" cx="'+(z.x-left)+'" cy="'+(z.y-top)+'" r="'+z.r+'"/>');
-    }else h+='位置未确认';
+    }else h+='Unconfirmed position';
     const ratio=d&&a.diam[0]?num(100*d/a.diam[0])+'%':'—';
     const rim=matches&&q.p.rim;
     const warn=a.low.includes('D'+(i+1));
-    h+='</div><b title="'+esc(m?.method||'缺测')+'" class="'+(!d||p&&d<=p?'issue':'')+'">'+(d?num(d)+' µm':'缺测')+'</b><small>相对 D1　'+ratio+'</small><div class="ref">参考外缘 '+(rim?num(2*rim.r*g.um):'—')+'</div><small'+(warn?' class="issue"':'')+'>清晰 '+marks(a.focus[i])+(warn?' 低':'')+'</small>';
-    h+='<small title="'+esc(inputCaption(f))+'">'+(matches?'X '+Math.round(originalXY(f,q).x)+' · Y '+Math.round(originalXY(f,q).y):'未计入')+'</small>';
-    const hint=[m?.method==='手描轮廓'?'人工描边':'',measurementWarning(g,r,i,m)].filter(Boolean).join(' · ');
+    h+='</div><b title="'+esc(m?.method||'Missing')+'" class="'+(!d||p&&d<=p?'issue':'')+'">'+(d?num(d)+' µm':'Missing')+'</b><small>Relative to D1 '+ratio+'</small><div class="ref">Reference edge '+(rim?num(2*rim.r*g.um):'—')+'</div><small'+(warn?' class="issue"':'')+'>Sharpness '+marks(a.focus[i])+(warn?' low':'')+'</small>';
+    h+='<small title="'+esc(inputCaption(f))+'">'+(matches?'X '+Math.round(originalXY(f,q).x)+' · Y '+Math.round(originalXY(f,q).y):'omitted')+'</small>';
+    const hint=[m?.method==='Manual outline'?'Manual outline':'',measurementWarning(g,r,i,m)].filter(Boolean).join(' · ');
     if(hint)h+='<small class="issue">'+esc(hint)+'</small>';
     tiles[j].push(h+'</div>')
    }
   }
   for(const [j,r] of list.entries()){
    const v=r.qc,who=r.tr.uid;
-   const label=r.auditOnly?'仅复核':v.pass?'通过核查':'未入选';
+   const label=r.auditOnly?'Review only':v.pass?'Passed review':'Not selected';
    const pos=r.boxes.map(q=>q?.p.rim?.r);
    const allRim=r.boxes.every((q,i)=>measureAt(r,q)&&pos[i]>0);
-   const note=allRim&&pos.every((x,i)=>!i||x>pos[i-1])&&!v.pass?'　参考外缘值逐次上升。正式筛选按主测直径及定位、对焦结果判定。':'';
+   const note=allRim&&pos.every((x,i)=>!i||x>pos[i-1])&&!v.pass?' Reference diameters increase throughout. Selection uses primary diameters, tracking and focus checks.':'';
    const anchor='<a href="#f'+ng+'-'+who+'">'+name+' / '+who+'</a>';
    if(note)checkRims.push(anchor);
    if(v.down.length===1&&!v.flat.length&&v.diam.every(x=>x>0))singleDrops.push(anchor);
-   parts.push('<article id="f'+ng+'-'+who+'"><strong>'+who+'　'+label+'</strong>　清晰 '+marks(r.score)+'　·　相似 '+marks(r.tr.similarity)+'　·　局部边长 '+num(widths[j]*g.um)+' µm<p class="issue">'+esc(v.reason||'七次测量与清晰度通过')+esc(note)+'</p><div class="grid">'+tiles[j].join('')+'</div></article>')
+   parts.push('<article id="f'+ng+'-'+who+'"><strong>'+who+' '+label+'</strong> Sharpness '+marks(r.score)+' · Similarity '+marks(r.tr.similarity)+' · Region width '+num(widths[j]*g.um)+' µm<p class="issue">'+esc(v.reason||'All seven measurements and sharpness checks passed')+esc(note)+'</p><div class="grid">'+tiles[j].join('')+'</div></article>')
   }
   parts.push('</section>')
  }
  const measured=entries.flat().filter(r=>r.qc.diam.every(d=>d>0));
- const glance='<p>有七次直径读数的记录共 '+measured.length+' 条，其中末次高于首次 '+measured.filter(r=>r.qc.diam[6]>r.qc.diam[0]).length+' 条。统计含仅供复核的记录，不能代表全组生长。</p>'+
- (singleDrops.length?'<p>五次上升、一次下降，未通过递增筛选　'+singleDrops.join('　·　')+'</p>':'')+
- (checkRims.length?'<p>参考外缘逐次上升但未入选，建议比对两种轮廓　'+checkRims.join('　·　')+'</p>':'');
- const info='<p>'+groups.length+' 个视野　·　'+total+' 条核查记录　·　'+groups.reduce((a,g)=>a+g.full.length,0)+' 条通过正式筛选</p></header><aside>本册包含未通过筛选的轨迹，仅供回查。正式入选图请在软件中另行导出。空位没有补图或推算。</aside><p class="guide">各视野内按清晰度排序。综合清晰度只计算已确认位置。直径显示一位小数，升降比较使用未舍入值。局部图取自解码后的原始像素，行内边长一致，页面显示会缩放。靠边时移动局部窗口以保留实拍内容。16 位源图在本册以 8 位显示。D1–D7 为输入次序。点视野名称可跳转。</p>';
- const lead='<table><tr><th>视野</th><th>配准</th><th>完整候选</th><th>仅复核</th><th>七次有读数</th><th>通过</th></tr>'+headers.join('')+'</table><p class="guide">粗体显示主测直径。'+exportMethodNote()+'棕色代表缺测、持平或下降。下方参考外缘值（µm）和橙色虚线来自 192 条射线的拟合，仅供核查，不参与筛选，也不填补缺测。X、Y 是原图像素位置。请核查轮廓提醒，尤其是邻球贴连、边界不清和小于一个像素的变化。</p><input id="outline" type="checkbox"><label for="outline">青色 · 显示测量轮廓</label><input id="rim" type="checkbox"><label for="rim">橙色虚线 · 显示参考外缘</label><main>';
- download(new Blob([start,info,glance,lead,...parts,'</main></body></html>'],{type:'text/html;charset=utf-8'}),'微序3.8_原图复核册.html')
+ const glance='<p>Records with all seven diameters '+measured.length+'. Final diameter above baseline in '+measured.filter(r=>r.qc.diam[6]>r.qc.diam[0]).length+' records. Includes review-only records and cannot represent overall growth.</p>'+
+ (singleDrops.length?'<p>Five increases and one decrease. Excluded from the increasing series '+singleDrops.join(' · ')+'</p>':'')+
+ (checkRims.length?'<p>Rising reference diameter but not selected. Compare both contours '+checkRims.join(' · ')+'</p>':'');
+ const info='<p>'+groups.length+' fields · '+total+' review records · '+groups.reduce((a,g)=>a+g.full.length,0)+' passed selection</p></header><aside>Includes tracks outside selection for review. Export selected figures separately. No missing images or values are inferred.</aside><p class="guide">Ranked by sharpness in each field. Only confirmed positions contribute to the score. Diameters show one decimal place, but trends use unrounded values. Crops use decoded source pixels with a common width per row. The page scales previews and shifts crops at edges to retain source content. 16-bit sources are shown at 8 bits. D1–D7 indicate input order. Click a field name to jump to it.</p>';
+ const lead='<table><tr><th>Field</th><th>Registration</th><th>Complete candidates</th><th>Review only</th><th>Seven readings</th><th>Passed</th></tr>'+headers.join('')+'</table><p class="guide">Bold values are primary diameters. '+exportMethodNote()+' Brown indicates missing, unchanged or decreasing readings. Reference diameters (µm) and dashed orange circles come from a separate fit with 192 rays for review only. They do not affect selection or replace missing readings. X, Y are original pixel coordinates. Check alerts, especially nearby objects, unclear edges and subpixel changes.</p><input id="outline" type="checkbox"><label for="outline">Teal · Show measured contour</label><input id="rim" type="checkbox"><label for="rim">Dashed orange · Show reference edge</label><main>';
+ download(new Blob([start,info,glance,lead,...parts,'</main></body></html>'],{type:'text/html;charset=utf-8'}),'LUAD-Organoid-3.8.1_Image_review.html')
 }
-$('reviewBook').onclick=()=>task('制作原图复核册',reviewBook);
+$('reviewBook').onclick=()=>task('Building image review',reviewBook);
 
 async function separateFigures(){
  verifySelection(groups);
  const fmt=$('figureFormat').value;
- if(!['dualpng','dualsvg','raw','frame','tif'].includes(fmt))throw Error('请选择支持的导出格式。');
+ if(!['dualpng','dualsvg','raw','frame','tif'].includes(fmt))throw Error('Select a supported export format.');
  const rows=groups.flatMap(g=>selected(g).map(r=>({g,r}))).sort((a,b)=>a.r.overall-b.r.overall);
- if(!rows.length)throw Error('请先选中合格目标。');
+ if(!rows.length)throw Error('Select eligible objects first.');
  const dual=fmt==='dualpng'||fmt==='dualsvg',direct=dual&&rows.length===1;
- const z=direct?null:new LocalZip(),manifest=[['视野','目标','时间点','照片','原图左_px','原图上_px','边长_px','µm/px',usingOuter()?'直径_µm':'等效直径_µm','Day1相对值_%','备注','测量方法',...fitColumns()]];
+ const z=direct?null:new LocalZip(),manifest=[['Field','Object','Time point','Image','Source_left_px','Source_top_px','Width_px','µm/px',usingOuter()?'Diameter_µm':'Equivalent_diameter_µm','Day1_relative_%','Notes','Measurement method',...fitColumns()]];
  let out,done=0;
  for(const {g,r} of rows){
   const prefix=pad(groups.indexOf(g)+1)+'_'+safe(g.name)+'_'+r.tr.uid;
@@ -1417,12 +1417,12 @@ async function separateFigures(){
   const base=diameter(g,readAt(r,r.boxes[0]));
   for(let i=0;i<7;i++){
    const q=r.boxes[i],file=g.files[i],m=getM(q),d=diameter(g,m);
-   progress('导出所选图片',prefix+' · Day '+(i+1),done++/(rows.length*7));await delay(1);
+   progress('Exporting images',prefix+' · Day '+(i+1),done++/(rows.length*7));await delay(1);
    const a=originalXY(file,q);
    manifest.push([g.name,r.tr.uid,i+1,file.name,a.left,a.top,W,g.um,d,d&&base?100*d/base:null,frameNote(g,r,i),m?.method,...fitValues(m,file)]);
    if(fmt==='tif'){
     const s=await rawTiff(z,prefix,i,file,g,q);
-    if(!/^\d+ bit TIFF$/.test(s))throw Error(file.name+' · '+s+'。可选无标注 PNG 或批量导出 ZIP。');
+    if(!/^\d+-bit TIFF$/.test(s))throw Error(file.name+' · '+s+'. Choose unannotated PNG or a batch ZIP.');
     continue
    }
    const c=mkCanvas(await load(file),q,W),name=prefix+'/Day'+(i+1)+'.png';
@@ -1437,31 +1437,31 @@ async function separateFigures(){
   if(dual){
    const data=montage?await png(montage):contactVector(g,r,parts);
    if(montage)montage.width=1;
-   const name=prefix+'_七日对照.'+fmt.slice(4);
+   const name=prefix+'_Series.'+fmt.slice(4);
    if(direct)out={data,name};else await z.add(name,data)
   }
  }
  if(direct)download(out.data,out.name);
  else{
-  await z.add('图片记录.csv',csv(manifest));
-  download(z.finish(),'微序3.8_'+fmt+'_'+rows.length+'个目标.zip');
+  await z.add('Images.csv',csv(manifest));
+  download(z.finish(),'LUAD-Organoid-3.8.1_'+fmt+'_'+rows.length+'_objects.zip');
 
  }
 }
 
 function toast(s){txt('toast',s);show('toast');clearTimeout(toastId);toastId=setTimeout(()=>show('toast',false),4900)}
 function notice(s){txt('note',s);show('note',!!s)}
-function progress(title,msg,v){txt('busyTitle',title);txt('progressMsg',msg);$('bar').style.width=clamp(v*100,0,100)+'%';if(cancelled)throw Error('已取消')}
+function progress(title,msg,v){txt('busyTitle',title);txt('progressMsg',msg);$('bar').style.width=clamp(v*100,0,100)+'%';if(cancelled)throw Error('Cancelled')}
 async function task(label,fn){
  if(working)return;
- working=true;cancelled=false;$('workspace').inert=true;$('editor').inert=true;progress(label,'准备中…',.01);show('status');
+ working=true;cancelled=false;$('workspace').inert=true;$('editor').inert=true;progress(label,'Preparing…',.01);show('status');
  try{await delay(24);await fn()}catch(e){console.error(e);if(!cancelled)notice(e.message||String(e));if(groups.length&&!edit){try{draw(true)}catch{}}toast(e.message||String(e))}
  finally{working=false;$('workspace').inert=!!edit;$('editor').inert=false;show('status',false)}
 }
-$('cancel').onclick=()=>{cancelled=true;txt('progressMsg','正在取消…')};
+$('cancel').onclick=()=>{cancelled=true;txt('progressMsg','Cancelling…')};
 const current=()=>groups[gi];
-function optNum(id){const e=$(id);if(!e.value||!e.checkValidity())throw Error(id==='side'?'边长需为 1000 至 2000 µm 的整数。':'每个视野取 1 至 100 个候选。');return Number(e.value)}
-function validate(){optNum('amount');optNum('side');if($('fallback').validity?.badInput||$('fallback').value&&(!$('fallback').checkValidity()||!Number.isFinite(+$('fallback').value)||!(+$('fallback').value>0)))throw Error('请填写有效的像素尺寸。')}
+function optNum(id){const e=$(id);if(!e.value||!e.checkValidity())throw Error(id==='side'?'Enter an integer crop width of 1000 to 2000 µm for each side.':'Select 1 to 100 candidates per field.');return Number(e.value)}
+function validate(){optNum('amount');optNum('side');if($('fallback').validity?.badInput||$('fallback').value&&(!$('fallback').checkValidity()||!Number.isFinite(+$('fallback').value)||!(+$('fallback').value>0)))throw Error('Enter a valid pixel size.')}
 function known(file){return meta.get(file)||{}}
 async function load(file){
  if(cache.has(file))return cache.get(file);
@@ -1475,7 +1475,7 @@ async function load(file){
    r=tiffName(file)?await openTileTiff(data):await photoSource(data)
   }else r=await mosaicSource(file);
   try{
-   if(r.w*r.h>50000000||Math.max(r.w,r.h)>16384)throw Error('单张图过大，请在“拼接大图”中导入原始图片。');
+   if(r.w*r.h>50000000||Math.max(r.w,r.h)>16384)throw Error('Image too large. Open the original in stitched mode.');
    c=tiffName(file)?await r.read(0,0,r.w,r.h):await r.read();
    meta.set(file,{width:c.width,height:c.height,date:r.date,dateSource:r.dateSource||"",warning:r.warning,um:r.um,umX:r.umX,umY:r.umY})
   }finally{r.close()}
@@ -1489,7 +1489,7 @@ function reduced(src,w){
 }
 const compareName=(a,b)=>a.name.localeCompare(b.name,'zh-CN',{numeric:true,sensitivity:'base'});
 const isPhoto=f=>/\.(tiff?|btf|tf8|bigtiff|jpe?g|bmp|webp|png)$/i.test(f.name);
-function askReset(){return !groups.length||confirm('重新导入或重新分析将清除当前结果、人工修订和本批操作日志。需要留档请先取消并导出。继续吗？')}
+function askReset(){return !groups.length||confirm('Importing or reanalyzing clears results, manual changes and this batch log. Cancel to export first. Continue?')}
 function reset(){
  resetMap();
  staged=[];groups=[];gi=0;review=false;all=false;cache.clear();notice('');show('staging');$('fallback').value='';stage()
@@ -1510,16 +1510,16 @@ function stage(){
  show('slots',!batch);show('stagedbar',!done&&!batch&&!!files.length);show('batchStage',batch);
  show('results',done);show('apply',done);$('run').disabled=!ready;
  $('stage').classList.toggle('compact',done&&$('staging').hidden);
- txt('stageTitle',done?'已分析 '+groups.length+' 个视野 · '+groups.length*7+' 张照片':batch?'已导入 '+staged.length+' 个视野':staged.length?'核对拍摄顺序　'+files.length+' / 7':'导入同一视野的 7 张照片');
- txt('intro',batch?'以下每行作为一个视野，文件从左向右对应 Day 1 到 Day 7。':'按 Day 1 到 Day 7 逐张添加，或一次多选 7 张。每个视野独立追踪。');
- txt('modify',$('staging').hidden?'查看输入':'收起输入');txt('runText',done?'重新分析':batch?'分析全部视野':'分析 7 天');
+ txt('stageTitle',done?'Analyzed '+groups.length+' fields · '+groups.length*7+' images':batch?'Imported '+staged.length+' fields':staged.length?'Verify acquisition order '+files.length+' / 7':'Import 7 images');
+ txt('intro',batch?'Each row is a field. Images run from left to right, Day 1 to Day 7.':'Use Day 1 to Day 7 order. Add images individually or select all 7 images together. Each field is tracked independently.');
+ txt('modify',$('staging').hidden?'View inputs':'Hide inputs');txt('runText',done?'Reanalyze':batch?'Analyze all fields':'Analyze 7 frames');
  $('slots').innerHTML='';$('batchStage').innerHTML='';
  if(batch){
   staged.forEach((g,i)=>{
    const row=document.createElement('div');row.className='spread';const t=document.createElement('div');t.className='grow truncate';
-   t.innerHTML='<b>'+esc(g.name)+'</b>　<small>'+esc(g.files.map(inputCaption).join('　›　'))+'</small>';t.title=g.files.map(inputCaption).join(' → ');row.append(t);
+   t.innerHTML='<b>'+esc(g.name)+'</b> <small>'+esc(g.files.map(inputCaption).join(' › '))+'</small>';t.title=g.files.map(inputCaption).join(' → ');row.append(t);
    const badge=document.createElement('span');badge.className='tag'+(g.files.length===7?'':' warn');badge.textContent=g.files.length+' / 7';row.append(badge);
-   if(!done)row.append(button('移除',()=>{staged.splice(i,1);if(staged.length)stage();else reset()},'txt sm'));
+   if(!done)row.append(button('Remove',()=>{staged.splice(i,1);if(staged.length)stage();else reset()},'txt sm'));
    $('batchStage').append(row)
   })
  }else for(let i=0;i<7;i++){
@@ -1533,7 +1533,7 @@ function stage(){
    act.append(button('×',()=>{if(large)resetMap();files.splice(i,1);if(files.length)stage();else reset()},'order'))
   }
   h.append(act);d.append(h);
-  const pick=button(f?'…':'＋',()=>choose(f?i:-1),'pick');pick.disabled=done;pick.title=f?f.name:'添加下一张照片';
+  const pick=button(f?'…':'+',()=>choose(f?i:-1),'pick');pick.disabled=done;pick.title=f?f.name:'Add next image';
   d.append(pick);$('slots').append(d);
   if(f){
    const lbl=document.createElement('div');lbl.className='truncate';lbl.textContent=[f.pptHeading,f.name].filter(Boolean).join(' · ');lbl.title=lbl.textContent;d.append(lbl);
@@ -1547,33 +1547,33 @@ function stage(){
      const c=await load(f);if(revision!==inputRevision||!pick.isConnected)return;pick.textContent='';pick.append(reduced(c,270))
     }
     const info=known(f);if(info.date){const tm=document.createElement('div');tm.className='mono muted';tm.style.fontSize='11px';tm.textContent=info.date.slice(5,16).replace('T',' ');d.append(tm)}
-    if(!info.um&&!done&&pick.isConnected&&!previewFailed&&!+$('fallback').value){show('note');txt('note','有照片缺少 OME 标定。请在下方设置 µm/像素，才能按物理尺寸裁图。');$('advanced').open=true}
+    if(!info.um&&!done&&pick.isConnected&&!previewFailed&&!+$('fallback').value){show('note');txt('note','Some images lack OME calibration. Enter µm/px below to crop in physical units.');$('advanced').open=true}
    }catch(e){
     if(revision!==inputRevision||!pick.isConnected)return;
-    pick.textContent='读取失败';pick.style.fontSize='12px';pick.title=e.message;
-    if(!done){previewFailed=true;$('run').disabled=true;notice('Day '+(i+1)+' · '+f.name+'　'+e.message+' 请点击替换。')}
+    pick.textContent='Read failed';pick.style.fontSize='12px';pick.title=e.message;
+    if(!done){previewFailed=true;$('run').disabled=true;notice('Day '+(i+1)+' · '+f.name+' '+e.message+' Click to replace.')}
    }})
   }
  }
- if(batch&&!ready)notice('每个子文件夹或 PPT 视野须恰好有 7 张照片。请移除不完整的组或重新导入。')
+ if(batch&&!ready)notice('Each subfolder or PPT field needs exactly 7 images. Remove incomplete groups or reimport.')
  else if(!done)notice('');syncMode();
  const hint=ready&&!done?sequenceSummary(staged):'';
  const timing=!hint&&ready&&!done?timingNotice(staged):'';
- txt('sequenceNote',hint?'请核对输入顺序。'+hint+'　确认后才会按当前次序分析。':timing);show('sequenceNote',!!(hint||timing))
+ txt('sequenceNote',hint?'Check the input order. '+hint+' Confirm to analyze in this order.':timing);show('sequenceNote',!!(hint||timing))
 }
 function choose(i=-1){replaceIndex=i;$('files').multiple=i===-1;$('files').accept='.tif,.tiff,.btf,.tf8,.bigtiff,.jpg,.jpeg,.png,.bmp,.webp'+(i<0&&!large?',.pptx':'');$('files').click()}
 async function ingest(input,dir=false,idx=-1){
  const list=[...input].filter(f=>!f.name.startsWith('.'));
  const files=list.filter(f=>isPhoto(f)||!dir&&/\.pptx$/i.test(f.name));
- if(!dir&&list.length!==files.length)return toast('未导入。包含不支持的文件 '+list.find(f=>!files.includes(f)).name+'，请只选图片或单独选择 PPTX。');
- if(idx>=0&&(files.length!==1||!staged[0]?.files[idx]))return toast('请仅选择一张照片替换原有日期。');
- if(!files.length)return toast('请导入 TIFF、PNG、JPG、BMP、WebP 或 PPTX。');
+ if(!dir&&list.length!==files.length)return toast('Import stopped. Unsupported file '+list.find(f=>!files.includes(f)).name+'. Choose images or a single PPTX.');
+ if(idx>=0&&(files.length!==1||!staged[0]?.files[idx]))return toast('Select one replacement image only.');
+ if(!files.length)return toast('Select TIFF, PNG, JPG, BMP, WebP or PPTX.');
  if(!askReset())return;
- await task('读取照片',async()=>{
+ await task('Reading images',async()=>{
   const ppt=files.filter(f=>/\.pptx$/i.test(f.name));let next;
-  if(large&&(ppt.length||dir))throw Error('拼接模式每次读取同一孔的 7 张源图。PPTX 和普通文件夹请在常规模式打开。');
+  if(large&&(ppt.length||dir))throw Error('Stitched mode requires 7 source images from one well. PPTX and folders open in standard mode.');
   if(ppt.length){
-   if(files.length!==1||idx!==-1)throw Error('请单独选择一份 PPTX。');
+   if(files.length!==1||idx!==-1)throw Error('Select a single PPTX.');
    next=await readPptx(ppt[0]);
   }else if(dir){
    const map=new Map();
@@ -1584,37 +1584,37 @@ async function ingest(input,dir=false,idx=-1){
    const a=previous?previous.files.slice():[];
    if(idx>=0)a[idx]=files[0];else a.push(...files.sort(compareName));
    const dup=a.findIndex((f,i)=>a.indexOf(f)!==i);
-   if(dup>=0)return toast('Day '+(a.indexOf(a[dup])+1)+' 和 Day '+(dup+1)+' 重复选择了同一文件，请重新选择。');
-   if(a.length>7)throw Error('单个视野需要 7 张照片。多个视野请分子文件夹后批量导入。');
-   next=[{name:previous?.name||'视野 01',files:a}]
+   if(dup>=0)return toast('Day '+(a.indexOf(a[dup])+1)+' and Day '+(dup+1)+' use the same file. Select again.');
+   if(a.length>7)throw Error('One field requires 7 images. For multiple fields, use one subfolder per field.');
+   next=[{name:previous?.name||'Field 01',files:a}]
   }
-  if(!next.length)throw Error('没有找到可处理的视野。');
-  if(next.length>40)throw Error('请按每批最多 40 个视野分批处理。');
+  if(!next.length)throw Error('No usable fields found.');
+  if(next.length>40)throw Error('Limit each batch to 40 fields.');
   let nextLarge=large;
   if(ppt.length){
    const pics=next.flatMap(g=>g.files);
    for(let i=0;i<pics.length;i++){
-    const f=pics[i];progress('核对 PPTX 照片',f.name,(i+1)/pics.length);
+    const f=pics[i];progress('Checking PPTX image',f.name,(i+1)/pics.length);
     try{
      const blob=new Blob([await f.arrayBuffer()]);
      const a=tiffName(f)?await openTileTiff(blob):await photoSource(blob);
      a.close();
-     if(a.w*a.h>50000000||Math.max(a.w,a.h)>16384)throw Error('照片过大，请用拼接大图模式导入原图。');
+     if(a.w*a.h>50000000||Math.max(a.w,a.h)>16384)throw Error('Image too large. Open the original in stitched mode.');
      meta.set(f,{width:a.w,height:a.h,date:a.date||'',dateSource:a.dateSource||'',warning:a.warning,um:a.um,umX:a.umX,umY:a.umY})
-    }catch(e){throw Error(f.name+'　'+e.message)}
+    }catch(e){throw Error(f.name+' '+e.message)}
    }
   }else{
    // Commit the new mode only after every header passes. Failed imports leave
    // the current sequence and any edits available to the user.
    for(let i=0;i<files.length;i++){
-    const f=files[i];progress('核对图片头',f.name,(i+1)/files.length);
+    const f=files[i];progress('Checking image header',f.name,(i+1)/files.length);
     const a=await mosaicSource(f);
     a.close();
-    if(dir&&(a.w*a.h>50000000||Math.max(a.w,a.h)>16384))throw Error(f.name+'　图片过大，请按单组在“拼接大图”导入。');
+    if(dir&&(a.w*a.h>50000000||Math.max(a.w,a.h)>16384))throw Error(f.name+' Image too large. Import one group at a time in stitched mode.');
     if(!dir&&(a.w*a.h>18000000||Math.max(a.w,a.h)>16000||f.size>220*1024*1024))nextLarge=true
    }
-   if(cancelled)throw Error('已取消');
-   if(nextLarge&&next.some(g=>g.files.some(f=>f.inPptx)))throw Error('拼接大图不能混用 PPTX 内嵌照片，请重新导入 7 张源图。');
+   if(cancelled)throw Error('Cancelled');
+   if(nextLarge&&next.some(g=>g.files.some(f=>f.inPptx)))throw Error('Stitched mode does not accept PPTX images. Reimport 7 source images from one well. ');
   }
   if(groups.length){
    const checked=[];
@@ -1622,7 +1622,7 @@ async function ingest(input,dir=false,idx=-1){
      if(g.files.length>7)continue;
      const frames=[];
      for(const f of g.files){
-      progress('核对替换照片',g.name+'　'+f.name,(checked.length+frames.length/g.files.length)/next.length);
+      progress('Checking replacement',g.name+' '+f.name,(checked.length+frames.length/g.files.length)/next.length);
       if(nextLarge){
        const src=await mosaicSource(f);
        try{
@@ -1639,7 +1639,7 @@ async function ingest(input,dir=false,idx=-1){
    if(cancelled||!confirmOrder(next.filter(g=>completeInput(g.files))))return
   }
   // Calibration follows this sequence only. Keep it while adding or replacing a day.
-  if(cancelled)throw Error('已取消');
+  if(cancelled)throw Error('Cancelled');
   if(staged.length&&(groups.length||dir||ppt.length||staged.length>1))$('fallback').value='';
   large=nextLarge;if(large)resetMap();
   tileRevision++;cache.clear();groups=[];staged=next;gi=0;show('staging');stage()
@@ -1657,53 +1657,53 @@ $('sortDates').onclick=async()=>{
  const a=staged[0].files;
  await previewQueue;
  if(a!==staged[0]?.files||working||groups.length)return;
- if(!a.every(f=>known(f).date&&Number.isFinite(shotClock(known(f).date))))return toast('部分照片没有拍摄时间，请用左右箭头调整。');
- if(a.some(f=>zoned(known(f).date)!==zoned(known(a[0]).date)))return toast('采集时间的时区标注不一致，请手动核对顺序。');
- if(a.some(f=>known(f).date.includes('T')!==known(a[0]).date.includes('T'))&&new Set(a.map(f=>known(f).date.slice(0,10))).size<a.length)return toast('部分照片只有日期，无法确认同日顺序，请手动核对。');
+ if(!a.every(f=>known(f).date&&Number.isFinite(shotClock(known(f).date))))return toast('Some acquisition times are missing. Reorder with the arrows.');
+ if(a.some(f=>zoned(known(f).date)!==zoned(known(a[0]).date)))return toast('Acquisition time zones differ. Check the order manually.');
+ if(a.some(f=>known(f).date.includes('T')!==known(a[0]).date.includes('T'))&&new Set(a.map(f=>known(f).date.slice(0,10))).size<a.length)return toast('Some images have only dates. Check the order within each day manually.');
  if(large)resetMap();a.sort((a,b)=>shotClock(known(a).date)-shotClock(known(b).date));stage()
 };
 window.ondragover=e=>{e.preventDefault();if(!working)document.body.classList.add('drag')};
 window.ondragleave=e=>{if(!e.relatedTarget)document.body.classList.remove('drag')};
 window.ondrop=e=>{e.preventDefault();document.body.classList.remove('drag');if(!working&&!edit&&$('help').hidden)ingest(e.dataTransfer.files)};
 $('calc').onclick=()=>{
- const a=Number(prompt('原图标尺表示多少 µm？','500'));if(!(a>0))return;
- const b=Number(prompt('这条标尺在原图中横跨多少像素？'));if(!(b>0))return;
+ const a=Number(prompt('How long is the source scale bar in µm?','500'));if(!(a>0))return;
+ const b=Number(prompt('How many pixels does the scale bar span in the original?'));if(!(b>0))return;
  const pitch=Number((a/b).toFixed(8));
- if(!Number.isFinite(pitch)||pitch<Number($('fallback').min))return toast('换算结果无效，请核实原图标尺的长度和像素数。');
+ if(!Number.isFinite(pitch)||pitch<Number($('fallback').min))return toast('Invalid scale. Check the length and pixel count of the original scale bar.');
  $('fallback').value=pitch;$('fallback').dispatchEvent(new Event('change'))
 };
 function config(g,fullScene=false){
  const info=g.files.map(known),manual=+$('fallback').value;
- if(info.some(q=>q.umY&&q.um&&Math.abs(q.umY/q.um-1)>.0005))throw Error('横纵像素间距不一致，请先提供方形像素的原图。');
+ if(info.some(q=>q.umY&&q.um&&Math.abs(q.umY/q.um-1)>.0005))throw Error('X and Y spacing differ. Provide an image with square pixels.');
  const ums=info.map(q=>q.um||manual);
  const um=info.find(q=>q.um)?.um||manual;
- if(!ums.every(v=>v>0&&isFinite(v))){$('advanced').open=true;throw Error('请在「标定、边界和导出设置」填写缺失的 µm/像素，或按原图标尺换算。')}
- if(ums.some((v,i)=>Math.abs(v/um-1)>.0005||[info[i].umX,info[i].umY].some(axis=>axis&&Math.abs(axis/v-1)>.0005)))throw Error('同一视野的像素尺寸不同，请使用同一倍率的原图。');
- if(g.mosaic&&g.um&&Math.abs(um/g.um-1)>.0005)throw Error('拼接图标定已改变，请重新分析大图。');
- if(!fullScene&&info.some(q=>q.width!==info[0].width||q.height!==info[0].height))throw Error('同一视野的分辨率不同，请使用未缩放的同尺寸原图。');
+ if(!ums.every(v=>v>0&&isFinite(v))){$('advanced').open=true;throw Error('Enter missing values under calibration settings in µm/px or use the original scale bar.')}
+ if(ums.some((v,i)=>Math.abs(v/um-1)>.0005||[info[i].umX,info[i].umY].some(axis=>axis&&Math.abs(axis/v-1)>.0005)))throw Error('Pixel sizes differ within this field. Use source images at one magnification.');
+ if(g.mosaic&&g.um&&Math.abs(um/g.um-1)>.0005)throw Error('Mosaic calibration changed. Reanalyze the mosaic.');
+ if(!fullScene&&info.some(q=>q.width!==info[0].width||q.height!==info[0].height))throw Error('Resolutions differ. Use unscaled source images of the same dimensions.');
  const px=clamp(rnd(optNum('side')/um),Math.ceil(1000/um-1e-7),Math.floor(2000/um+1e-7));
- if(!Number.isFinite(px)||px<60||px>6000||((g.mosaic||fullScene)&&info.some(q=>px>Math.min(q.width,q.height)))||px>1.8*Math.min(info[0].width,info[0].height))throw Error('设定裁图超出可用范围。请核实边长、标定和原图视野。');
- return {um,px,cal:info.some(q=>!q.um)?'含手动标定':'OME 标定'}
+ if(!Number.isFinite(px)||px<60||px>6000||((g.mosaic||fullScene)&&info.some(q=>px>Math.min(q.width,q.height)))||px>1.8*Math.min(info[0].width,info[0].height))throw Error('Crop exceeds the available field. Verify width, calibration and source dimensions.');
+ return {um,px,cal:info.some(q=>!q.um)?'Includes manual calibration':'OME calibration'}
 }
 function assertCurrent(gs){
  validate();
  for(const g of gs){
   const a=config(g);
-  if(a.px!==g.px||a.um!==g.um||g.edgeMode&&g.edgeMode!==$('edge').value)throw Error('设置与当前分析不一致，请重新确认标定、边长与边界。')
+  if(a.px!==g.px||a.um!==g.um||g.edgeMode&&g.edgeMode!==$('edge').value)throw Error('Settings changed. Confirm calibration, crop width and edge handling again.')
  }
 }
 function protectDrawings(g,next){
  if(g.px===next.px)return;
  for(const tr of g.pool)for(const [i,point] of tr.points.entries()){
   const m=point?.measure;
-  if(m?.method!=='手描轮廓')continue;
+  if(m?.method!=='Manual outline')continue;
   const x=(point.x+.5)*g.frames[i].s,y=(point.y+.5)*g.frames[i].s;
   const clipped=(cx,cy)=>{
    const l=Math.round(cx-next.px/2),t=Math.round(cy-next.px/2);
    return m.poly.some(([u,v])=>u<=l||v<=t||u>=l+next.px-1||v>=t+next.px-1)
   };
   if(clipped(x,y)||m.anchor&&clipped(x+m.anchor.dx,y+m.anchor.dy)){
-   const err=Error(g.name+' / '+tr.uid+' / D'+(i+1)+' 的手描轮廓会被新裁图截断。已保留原设置和手描结果，请换用更大的边长或先复核该帧。');
+   const err=Error(g.name+' / '+tr.uid+' / D'+(i+1)+' would lose part of its manual outline. Settings and outline retained. Increase the crop width or review the frame.');
    err.protectDrawing=true;throw err
   }
  }
@@ -1713,7 +1713,7 @@ function rerank(g,resetChecks=true){
  protectDrawings(g,next);
  if(g.um!==next.um)for(const tr of g.pool)for(const point of tr.points){
   const m=point?.measure;
-  if(m&&m.method!=='手描轮廓'&&m.method!=='人工排除')delete point.measure
+  if(m&&m.method!=='Manual outline'&&m.method!=='Manual exclusion')delete point.measure
  }
  g.appliedSettings={side:$('side').value,fallback:$('fallback').value,edge:$('edge').value};
  g.edgeMode=$('edge').value;Object.assign(g,next);const padOn=!g.mosaic&&$('edge').value==='pad';
@@ -1725,10 +1725,10 @@ function rerank(g,resetChecks=true){
   r.boxes.forEach((q,i)=>centerCrop(g,r,i));
   const t=r.tr;
   const skipped=t.points.flatMap((p,i)=>p?.status==='skip'?['D'+(i+1)]:[]);
-  if(skipped.length)r.why=['人工排除帧 '+skipped.join('、'),r.why].filter(Boolean).join(' · ');
+  if(skipped.length)r.why=['Manual exclusion at '+skipped.join(', '),r.why].filter(Boolean).join(' · ');
   r.n=r.boxes.filter(q=>q&&!q.bad&&q.p.status!=='review').length;
   r.complete=r.n===7&&!r.why;
-  if(r.why==='同一时间点与另一轨迹重合'){r.duplicate=true;t.checked=false}
+  if(r.why==='Overlaps another track at the same time point'){r.duplicate=true;t.checked=false}
   const k=r.complete?g.full:g.weak;
   r.pos=k.length+1;k.push(r);
   if(resetChecks||t.checked==null)t.checked=false;
@@ -1748,7 +1748,7 @@ function auditRows(g){return [...(g.candidates||[]),...(g.extras||[])]}
 function assessExtra(g,r){
  const t=r.tr;
  delete r.historyOnly;delete r.historyMosaic;
- const edited=!!(t.reviewed||t.custom||r.manualExclusion||t.points?.some(p=>p&&(p.confirmed||p.status==='skip'||p.status==='manual'||p.measure?.method==='人工排除'||p.measure?.method==='手描轮廓')));
+ const edited=!!(t.reviewed||t.custom||r.manualExclusion||t.points?.some(p=>p&&(p.confirmed||p.status==='skip'||p.status==='manual'||p.measure?.method==='Manual exclusion'||p.measure?.method==='Manual outline')));
  // Keep these entries in the review ledger even after quality/overlap filters.
  // Read saved observations only. Never turn them into candidates, fill gaps,
  // re-fit excluded points or infer outside a mosaic window.
@@ -1756,7 +1756,7 @@ function assessExtra(g,r){
   if(!edited)return false;
   r.holdReason=r.why||t.reason||r.manualExclusion||'';
   r.historyOnly=true;r.historyMosaic=!!g.mosaic;
-  r.auditOnly=[r.holdReason,'人工记录（仅保留已有测量）'].filter(Boolean).join(' · ');
+  r.auditOnly=[r.holdReason,'Manual record with existing measurements only'].filter(Boolean).join(' · ');
   r.why=r.auditOnly;r.complete=false;t.checked=false;return true
  }
  if(r.duplicate||t.custom||!t.points||t.count<5||t.match<.48||t.similarity<.56||t.found<3||!g.graph||g.mosaic)return keepEdits();
@@ -1768,16 +1768,16 @@ function assessExtra(g,r){
  const outside=r.boxes.flatMap((q,i)=>q?.outside?['D'+(i+1)]:[]);
  const gaps=r.boxes.flatMap((q,i)=>!onSource(q)&&t.points[i]?.status!=='skip'?['D'+(i+1)]:[]);
  r.holdReason=r.why||t.reason;
- r.auditOnly=[r.holdReason,gaps.length?'未确认 '+gaps.join('、'):'',outside.length?'裁窗越界 '+outside.join('、'):''].filter(Boolean).join(' · ')||'未通过完整定位';
+ r.auditOnly=[r.holdReason,gaps.length?'Unconfirmed '+gaps.join(', '):'',outside.length?'Crop out of bounds '+outside.join(', '):''].filter(Boolean).join(' · ')||'Incomplete tracking';
  r.why=r.auditOnly;r.complete=false;r.tr.checked=false;
  return true
 }
 
 function measurementWarning(g,r,i,m){
  const prev=r&&i?diameter(g,readAt(r,r.boxes[i-1])):null,d=diameter(g,m);
- const mixed=m?.method==='手描轮廓'&&r?.boxes.some((q,j)=>j!==i&&readAt(r,q)?.circle);
+ const mixed=m?.method==='Manual outline'&&r?.boxes.some((q,j)=>j!==i&&readAt(r,q)?.circle);
  const jump=d>0&&prev>0&&Math.abs(d/prev-1)>.25;
- return [m?.warning,m?.reviewAccepted?'双层边缘已人工核对':'',jump?'相邻直径变化超过 25%，请核对两次轮廓':'',mixed?'本帧为手描等效径，同一轨迹含拟合圆径，请核对测量口径':''].filter(Boolean).join('，')
+ return [m?.warning,m?.reviewAccepted?'Double edge reviewed manually':'',jump?'Adjacent diameters differ by more than 25%. Check both contours':'',mixed?'Manual equivalent diameter in a track with fitted diameters. Check measurement consistency.':''].filter(Boolean).join(', ')
 }
 function checkGrowth(g,r){
  const diam=r.boxes.map(q=>diameter(g,readAt(r,q))),focus=dayScores(r),ordered=focus.filter(Number.isFinite).sort((a,b)=>a-b);
@@ -1789,13 +1789,13 @@ function checkGrowth(g,r){
   if(!Number.isFinite(focus[i])||focus[i]<floor)low.push(day);
   if(!m)pending.push(day);
   else if(!Number.isFinite(d)||d<=0)missing.push(day);
-  if(m?.method==='人工排除')excluded.push(day);
+  if(m?.method==='Manual exclusion')excluded.push(day);
   if(m?.needsReview&&!m.reviewAccepted)uncertain.push(day);
   if(wouldClip(g,r.boxes[i],m))clipped.push(day);
   const hint=measurementWarning(g,r,i,m);if(hint)warning.push(day+' '+hint);
   if(prev>0&&d>0&&d<=prev)(d===prev?flat:down).push('D'+i+'→'+day)
  }
- const reason=[r.auditOnly,...[[uncertain,'双层边缘待核对'],[clipped,'出图截断轮廓'],[pending,'待测'],[excluded,'人工排除'],[missing.filter(d=>!excluded.includes(d)),'缺测'],[down,'下降'],[flat,'持平'],[low,'清晰度低']].filter(([a])=>a.length).map(([a,name])=>name+' '+a.join('、'))].filter(Boolean).join(' · ');
+ const reason=[r.auditOnly,...[[uncertain,'Check double edge'],[clipped,'Contour clipped in export'],[pending,'Pending'],[excluded,'Manual exclusion'],[missing.filter(d=>!excluded.includes(d)),'Missing'],[down,'Decrease'],[flat,'Unchanged'],[low,'Low sharpness']].filter(([a])=>a.length).map(([a,name])=>name+' '+a.join(', '))].filter(Boolean).join(' · ');
  return {diam,focus,median,floor,low,missing,pending,down,flat,warning,uncertain,clipped,reason,pass:!reason&&diam.length===7}
 }
 function gradeRows(gs){
@@ -1835,7 +1835,7 @@ async function screenGrowth(){
  }
 }
 function recheckGrowth(){
- if(pendingGrowth())return task('核对七次直径与对焦',screenGrowth)
+ if(pendingGrowth())return task('Reviewing seven diameters and focus',screenGrowth)
 }
 function renderLedger(visible){
  const list=visible.flatMap(g=>auditRows(g).map(r=>({g,r}))).sort((a,b)=>Tracker.byFocus(a.r,b.r));
@@ -1845,10 +1845,10 @@ function renderLedger(visible){
  $('ledger').lastScope=pendingGrowth()?null:key;
  el.innerHTML=list.map(({g,r},n)=>{
   const a=r.qc;
-  return '<tr><td>'+esc(g.name)+' · '+esc(r.tr.uid)+(r.auditOnly?' · 仅复核':'')+'</td>'+a.diam.map((v,i)=>{
+  return '<tr><td>'+esc(g.name)+' · '+esc(r.tr.uid)+(r.auditOnly?' · Review only':'')+'</td>'+a.diam.map((v,i)=>{
    const flag=a.low.includes('D'+(i+1)),bad=!v||v<=a.diam[i-1],hint=measurementWarning(g,r,i,readAt(r,r.boxes[i]));
-   return '<td><button class="txt sm" data-row="'+n+'" data-day="'+i+'" style="color:'+(bad||hint?'#a0440a':'#056654')+'" title="'+esc(inputCaption(g.files[i]))+' · '+(v||'无有效直径')+' · 清晰分 '+marks(a.focus[i])+esc(hint?' · '+hint:'')+'">'+(v&&hint?'⚠ ':'')+(v?v.toFixed(2):'—')+(flag?' *':'')+'</button></td>'
-  }).join('')+'<td style="text-align:left">'+esc(a.reason||'通过 · 清晰度排名 '+r.overall)+'</td></tr>'
+   return '<td><button class="txt sm" data-row="'+n+'" data-day="'+i+'" style="color:'+(bad||hint?'#a0440a':'#056654')+'" title="'+esc(inputCaption(g.files[i]))+' · '+(v||'No valid diameter')+' · Sharpness '+marks(a.focus[i])+esc(hint?' · '+hint:'')+'">'+(v&&hint?'⚠ ':'')+(v?v.toFixed(2):'—')+(flag?' *':'')+'</button></td>'
+  }).join('')+'<td style="text-align:left">'+esc(a.reason||'Passed · Sharpness ranking '+r.overall)+'</td></tr>'
  }).join('');
  el.onclick=e=>{
   const o=list[e.target.dataset.row];
@@ -1871,14 +1871,14 @@ function inputTiming(g,i){
 function timeTag(file){
  const header=file.pptHeading||'',s=(header||file.name.replace(/\.[^.]*$/,'')).normalize('NFKC').toLowerCase().trim();
  let a=s.match(/(?:^|[^a-z])day[\s_-]*(\d+(?:\.\d+)?)(?![a-z0-9])/)
-      ||s.match(/(?:第\s*)?(\d+(?:\.\d+)?)\s*(?:天|日)/);
+      ||s.match(/(?:\u7b2c\s*)?(\d+(?:\.\d+)?)\s*(?:\u5929|\u65e5)/);
  if(a)return ['day',+a[1]];
  const broad=header&&s.match(/^(\d{4})[-.](\d{1,2})[-.](\d{1,2})$/);
  if(broad)return ['date',+broad[1]*10000 + +broad[2]*100 + +broad[3]];
  if(header){
   a=s.match(/^([dht])[\s_-]*(\d+(?:\.\d+)?)$/);
   if(a)return [a[1]==='d'?'day':a[1],+a[2]];
-  a=s.match(/^(?:第\s*)?(\d+(?:\.\d+)?)\s*(d|days?|小时|h|hrs?|min)$/);
+  a=s.match(/^(?:\u7b2c\s*)?(\d+(?:\.\d+)?)\s*(d|days?|\u5c0f\u65f6|h|hrs?|min)$/);
   if(a)return [/^d/.test(a[2])?'day':a[2]==='min'?'min':'h',+a[1]];
   return null
  }
@@ -1888,18 +1888,18 @@ function timeTag(file){
 }
 function sequenceIssue(g){
  const notes=[],files=g.files,head=files.some(f=>f.pptHeading),tag=files.map(timeTag);
- const present=tag.filter(Boolean),source=head?'PPTX 时间标签':'文件名时间标签';
+ const present=tag.filter(Boolean),source=head?'PPTX time labels':'Filename time labels';
  const bare=present.every(t=>t[0]==='short')&&new Set(present.map(t=>t[1])).size===1;
  if(present.length&&!bare&&(head||present.length>=4)){
   const units=new Set(present.map(t=>t[0]==='short'?'day':t[0]));
-  if(present.length<files.length)notes.push(source+'不全');
-  if(units.size>1)notes.push(source+'单位混用');
+  if(present.length<files.length)notes.push(source+' incomplete');
+  if(units.size>1)notes.push(source+' mix units');
   else{
    const v=present.map(t=>t[1]),problems=[];
-   if(new Set(v).size<v.length)problems.push('重复');
-   if(v.some((n,i)=>i&&n<v[i-1]))problems.push('倒序');
-   if(!problems.includes('倒序')&&units.has('day')&&v.every(Number.isInteger)&&v.some((n,i)=>i&&n-v[i-1]>1))problems.push('跳号');
-   if(problems.length)notes.push(source+problems.join('、')+'（'+tag.map(t=>t?t[1]:'?').join(' → ')+'）')
+   if(new Set(v).size<v.length)problems.push('Duplicates');
+   if(v.some((n,i)=>i&&n<v[i-1]))problems.push('Reverse order');
+   if(!problems.includes('Reverse order')&&units.has('day')&&v.every(Number.isInteger)&&v.some((n,i)=>i&&n-v[i-1]>1))problems.push('Skipped labels');
+   if(problems.length)notes.push(source+' · '+problems.join(', ')+' ('+tag.map(t=>t?t[1]:'?').join(' → ')+')')
   }
  }
  const dates=files.map(f=>known(f).date||'');
@@ -1908,11 +1908,11 @@ function sequenceIssue(g){
   const a=dates[i],b=dates[j];if(!a||!b)continue;
   const full=a.includes('T')&&b.includes('T');
   if(full&&zoned(a)!==zoned(b)){mixed=true;continue}
-  if(!reverse&&(full?shotClock(a)>shotClock(b):a.slice(0,10)>b.slice(0,10)))reverse='D'+(i+1)+' 晚于 D'+(j+1)
+  if(!reverse&&(full?shotClock(a)>shotClock(b):a.slice(0,10)>b.slice(0,10)))reverse='D'+(i+1)+' later than D'+(j+1)
  }
- if(reverse)notes.push('采集时间逆序（'+reverse+'）');
- if(mixed)notes.push('采集时间的时区标注不一致');
- return notes.join('，')
+ if(reverse)notes.push('Acquisition times out of order ('+reverse+')');
+ if(mixed)notes.push('Acquisition time zones differ');
+ return notes.join(', ')
 }
 function sequenceSummary(gs){
  const issues=new Map();
@@ -1921,7 +1921,7 @@ function sequenceSummary(gs){
   if(!issues.has(issue))issues.set(issue,[]);
   issues.get(issue).push(g.name)
  }
- return Array.from(issues,([issue,names])=>names.slice(0,3).join('、')+(names.length>3?' 等 '+names.length+' 组':'')+'　'+issue+'。').join(' ')
+ return Array.from(issues,([issue,names])=>names.slice(0,3).join(', ')+(names.length>3?' among '+names.length+' groups':'')+' '+issue+'.').join(' ')
 }
 const confirmedOrders=new WeakMap();
 function confirmOrder(gs){
@@ -1931,8 +1931,8 @@ function confirmOrder(gs){
  });
  if(!pending.length)return true;
  const message=sequenceSummary(pending);
- if(!confirm('输入顺序需要核对。\n'+message+'\n\n增长筛选按当前顺序计算。确认仍按此顺序分析？取消可返回核对，不会改变顺序。')){
-  notice('未开始分析。请核对时间标签和采集时间，调整顺序或重新导入。');return false
+ if(!confirm('Check the input order.\n'+message+'\n\nThe growth filter uses this order. Continue? Cancel to review the order without changing it.')){
+  notice('Analysis not started. Check time labels and acquisition times, then reorder or reimport.');return false
  }
  for(const g of pending)confirmedOrders.set(g,{issue:sequenceIssue(g),files:g.files.slice()});
  return true
@@ -1946,59 +1946,59 @@ function timingNotice(gs){
   pairs.get(i).push(hours)
  }
  const notes=[],issue=sequenceSummary(gs);
- if(issue)notes.push(issue+'按输入顺序计算，请核对。');
+ if(issue)notes.push(issue+' Results use the input order. Please verify.');
  for(const [i,values] of pairs){
   const measured=values.filter(Number.isFinite),span=measured.length===values.length&&Math.min(...measured)>=0;
   let interval='';
   if(span){
    const a=Math.min(...measured).toFixed(2),b=Math.max(...measured).toFixed(2);
-   interval='，间隔约 '+(a===b?a:a+'–'+b)+' 小时'
+   interval=', approximately '+(a===b?a:a+'–'+b)+' hours'
   }
-  notes.push((values.length===gs.length?'':values.length+' 个视野的 ')+'D'+i+'、D'+(i+1)+' 在同一天'+interval+'。')
+  notes.push((values.length===gs.length?'':values.length+' fields with ')+'D'+i+', D'+(i+1)+' on the same day'+interval+'.')
  }
- if(pairs.size)notes.push('Day 1–7 表示输入次序，实际间隔见“视野与时间 CSV”。');
+ if(pairs.size)notes.push('Day 1–7 labels reflect input order. For actual intervals see Fields and times CSV.');
  return notes.join('')
 }
 function inputAuditCSV(gs=groups){
- const out=[['视野编号','视野','时点','PPTX 文件','PPTX 时间标题','源文件','原始时间','时间来源','距前次_小时','与前次同日','原图宽_px','原图高_px','本组标定_µm每像素','标定来源','本帧定位点数','纳入主要配准序列','本帧有效直径数_完整候选','视野轨迹总数','视野完整候选数','完整候选已核查数','视野通过数','视野未入选轨迹总数','视野已选数','视野核查状态','补充复核记录数','可定位至少五次的轨迹数','七次均定位的轨迹数','完整居中视野外的复核数','局部配准区数','详细核查总数','七次直径齐全_含仅复核','七次齐全且末次高于首次_含仅复核','视野未通过或待复核数','视野合格未选数','输入时序提示']];
+ const out=[['Field ID','Field','Time point','PPTX file','PPTX time heading','Source file','Source date and time','Time source','Interval_hours','Same date as previous','Source_width_px','Source_height_px','Field_scale_µm_per_px','Calibration source','Points in frame','In main registration','Valid frame diameters_Complete candidates','Field tracks','Complete field candidates','Complete candidates reviewed','Passing tracks in field','Unselected tracks in field','Selected tracks in field','Field review status','Additional review records','Tracks located at least five times','Tracks located seven times','Reviews beyond centered crop','Registered regions','Total detailed reviews','Seven readings_including review only','Seven readings with final above baseline_including review only','Failed or pending in field','Eligible but unselected in field','Input order warning']];
  for(const g of gs){
   const candidates=g.candidates||[],waiting=auditRows(g).filter(r=>r.qc.pending.length).length;
   const counts=[g.pool.length,candidates.length,candidates.filter(r=>!r.qc.pending.length).length,g.full.length,g.pool.length-selected(g).length,selected(g).length,
-    waiting?'核查未完成':!candidates.length?'无完整候选':!g.full.length?'无合格轨迹':'核查完成'];
+    waiting?'Review incomplete':!candidates.length?'No complete candidates':!g.full.length?'No qualifying tracks':'Review complete'];
   g.files.forEach((file,i)=>{
    const info=known(file),{sameDate,hours}=inputTiming(g,i);
    out.push([groups.indexOf(g)+1,g.name,'D'+(i+1),file.pptName,file.pptHeading,file.name,info.date,info.dateSource,hours,
-    i&&info.date&&known(g.files[i-1]).date?(sameDate?'是':'否'):'',
-    info.originalWidth??info.width,info.originalHeight??info.height,g.um,info.um?'OME':'手动',
-    g.frames[i].spots.length,g.graph.main.includes(i)?'是':'否',candidates.filter(r=>r.qc.diam[i]>0).length,...counts,(g.extras||[]).length,g.pool.filter(t=>t.count>=5).length,g.pool.filter(t=>t.count===7).length,(g.extras||[]).filter(r=>r.boxes.some(q=>q?.outside)).length,g.graph.zones?.length||0,auditRows(g).length,auditRows(g).filter(r=>r.qc.diam.every(d=>d>0)).length,auditRows(g).filter(r=>r.qc.diam.every(d=>d>0)&&r.qc.diam[6]>r.qc.diam[0]).length,g.weak.length,g.full.length-selected(g).length,sequenceIssue(g)])
+    i&&info.date&&known(g.files[i-1]).date?(sameDate?'Yes':'No'):'',
+    info.originalWidth??info.width,info.originalHeight??info.height,g.um,info.um?'OME':'Manual',
+    g.frames[i].spots.length,g.graph.main.includes(i)?'Yes':'No',candidates.filter(r=>r.qc.diam[i]>0).length,...counts,(g.extras||[]).length,g.pool.filter(t=>t.count>=5).length,g.pool.filter(t=>t.count===7).length,(g.extras||[]).filter(r=>r.boxes.some(q=>q?.outside)).length,g.graph.zones?.length||0,auditRows(g).length,auditRows(g).filter(r=>r.qc.diam.every(d=>d>0)).length,auditRows(g).filter(r=>r.qc.diam.every(d=>d>0)&&r.qc.diam[6]>r.qc.diam[0]).length,g.weak.length,g.full.length-selected(g).length,sequenceIssue(g)])
   })
  }
  return csv(out)
 }
-$('inputAudit').onclick=()=>download(new Blob([inputAuditCSV()],{type:'text/csv;charset=utf-8'}),'微序_视野与时间.csv');
+$('inputAudit').onclick=()=>download(new Blob([inputAuditCSV()],{type:'text/csv;charset=utf-8'}),'LUAD-Organoid-3.8.1_Fields_and_times.csv');
 // Per-analysis append-only review journal, independent of the current ranking.
 let reviewSequence=0;
 function reviewSnapshot(g,i,p){
  const f=g.files[i],o=f.rect||{x:0,y:0},s=g.frames[i].s;
  const m=p?.measure,excluded=p?.status==='skip',active=!excluded&&p?.status!=='review';
- const status=({seed:'追踪起点',ok:'已定位',review:'待确认',manual:'人工定位',skip:'已排除'})[p?.status]||'未定位';
+ const status=({seed:'Track seed',ok:'Located',review:'Pending confirmation',manual:'Manually located',skip:'Excluded'})[p?.status]||'Not located';
  const d=active?diameter(g,m):null;
- return [status,p?.confirmed?'是':'否',p?(p.x+.5)*s+o.x:null,p?(p.y+.5)*s+o.y:null,
-  excluded?'排除此帧':m?.method||'',d,active&&m?.pixels!=null?m.pixels:null,
+ return [status,p?.confirmed?'Yes':'No',p?(p.x+.5)*s+o.x:null,p?(p.y+.5)*s+o.y:null,
+  excluded?'Exclude frame':m?.method||'',d,active&&m?.pixels!=null?m.pixels:null,
   active&&m?.circle?m.circle.r:null,active&&m?.circle?m.circle.x+o.x:null,active&&m?.circle?m.circle.y+o.y:null,
-  excluded?'':m?.warning||'',active&&m?.reviewAccepted?'是':'否']
+  excluded?'':m?.warning||'',active&&m?.reviewAccepted?'Yes':'No']
 }
 function recordReview(g,t,i,action,before){
  const p=t.points[i],file=g.files[i],m=p?.measure;
- if(action==='确认本帧'&&m?.reviewAccepted&&m!==before?.measure)action='确认双层边缘';
- if(!action||action==='确认本帧'){
-  if(!edit?.r)action='手动新增目标';
-  else if(p?.status==='skip')action='排除此帧';
-  else if(m?.method==='人工排除')action='不计直径';
-  else if(m?.method==='手描轮廓'&&m!==before?.measure)action='确认手描';
-  else if(!before||before.status==='skip'||Math.hypot(before.x-p.x,before.y-p.y)>.001)action='重新定位';
-  else if(m&&m!==before.measure)action='确认重测';
-  else action='确认本帧'
+ if(action==='Confirm frame'&&m?.reviewAccepted&&m!==before?.measure)action='Confirm double edge';
+ if(!action||action==='Confirm frame'){
+  if(!edit?.r)action='Add object manually';
+  else if(p?.status==='skip')action='Exclude frame';
+  else if(m?.method==='Manual exclusion')action='Exclude diameter';
+  else if(m?.method==='Manual outline'&&m!==before?.measure)action='Confirm outline';
+  else if(!before||before.status==='skip'||Math.hypot(before.x-p.x,before.y-p.y)>.001)action='Reposition';
+  else if(m&&m!==before.measure)action='Confirm remeasurement';
+  else action='Confirm frame'
  }
  // Freeze scalar snapshots now. Remeasuring and switching algorithms mutate the track.
  const row=[++reviewSequence,new Date().toISOString(),groups.indexOf(g)+1,g.name,t.uid,'D'+(i+1),file.name,
@@ -2010,26 +2010,26 @@ function reviewHistoryCount(gs=groups){
  return gs.reduce((n,g)=>n+(g.reviewHistory?.length||0),0)
 }
 function reviewHistoryCSV(gs=groups){
- const cols=['状态','人工确认','原图追踪中心X_px','原图追踪中心Y_px','测量方法','有效直径_µm','掩膜像素数','拟合半径_px','原图拟合圆心X_px','原图拟合圆心Y_px','测量提示','双层边缘人工认可'];
- const head=['事件序号','操作时间_UTC','视野编号','视野','目标','时点','源文件','原始采集时间','操作','操作时算法','标定_µm每像素','裁图边长_px',...['变更前','变更后'].flatMap(k=>cols.map(c=>k+'_'+c))];
+ const cols=['Status','Confirmed manually','Source_tracking_center_X_px','Source_tracking_center_Y_px','Measurement method','Valid_diameter_µm','Mask pixels','Fitted_radius_px','Fit_center_source_X_px','Fit_center_source_Y_px','Measurement warning','Double edge accepted manually'];
+ const head=['Event ID','Event_time_UTC','Field ID','Field','Object','Time point','Source file','Acquisition time','Action','Method at edit','Calibration_µm_per_px','Crop_width_px',...['Before','After'].flatMap(k=>cols.map(c=>k+'_'+c))];
  return csv([head,...gs.flatMap(g=>g.reviewHistory||[]).sort((a,b)=>a[0]-b[0])])
 }
 function screeningCSV(gs=groups){
  const days=Array.from({length:7},(_,i)=>'D'+(i+1));
- const out=[['视野编号','视野','目标','筛选模式','清晰度顺序','七日清晰分','连续增长及对焦核查','排除原因','当前名次','已选',...days.map(x=>x+'_直径_µm'),...days.map(x=>x+'_清晰分'),'清晰分中位数','低清晰时点','下降区间','持平区间','缺测','待测','轮廓提醒','手动修订时点',...days.map(x=>x+'_采集时间'),'清晰度下限_未舍入',...days.map(x=>x+'_清晰分_未舍入'),'类别','搜寻方法','支持起点','局部区','局部一致度','相似度','已定位次数','边界不足时点','未确认时点','相邻双向核对最大偏差_px',...days.flatMap(x=>[x+'_原始文件',x+'_中心X_px',x+'_中心Y_px',x+'_测量方法',...(usingOuter()?[...fitColumns(x+'_'),x+'_手描像素数']:[x+'_模型分数',x+'_掩膜像素数']),x+'_外缘拟合参考直径_µm',x+(usingOuter()?'_参考径向支持比例':'_径向支持比例')]),...days.map(x=>x+'_相对D1_%'),...days.map(x=>x+'_相对D1净变化_%'),'人工操作次数','最后操作时间_UTC','仅保留已有测量','D1锚点相关性','相邻中心平均相关性']];
+ const out=[['Field ID','Field','Object','Filter','Sharpness rank','Series sharpness','Growth and focus review','Reason for exclusion','Current rank','Selected',...days.map(x=>x+'_diameter_µm'),...days.map(x=>x+'_Sharpness'),'Median sharpness','Low sharpness frames','Decreasing intervals','Unchanged intervals','Missing','Pending','Contour warnings','Manually edited frames',...days.map(x=>x+'_Acquisition time'),'Minimum sharpness_unrounded',...days.map(x=>x+'_Sharpness_unrounded'),'Category','Search method','Supporting seeds','Region','Local consistency','Similarity','Frames located','Border frames','Unconfirmed frames','Max_bidirectional_error_px',...days.flatMap(x=>[x+'_Source_file',x+'_Center_X_px',x+'_Center_Y_px',x+'_Measurement method',...(usingOuter()?[...fitColumns(x+'_'),x+'_Traced_pixels']:[x+'_Model_score',x+'_Mask pixels']),x+'_Reference_edge_diameter_µm',x+(usingOuter()?'_Reference_radial_support':'_Radial_support')]),...days.map(x=>x+'_Relative_to_D1_%'),...days.map(x=>x+'_Net_change_from_D1_%'),'Manual edit count','Last_edit_UTC','Existing measurements only','D1_anchor_correlation','Mean adjacent center correlation']];
  overview();
  const list=gs.flatMap(g=>auditRows(g).map(r=>({g,r}))).sort((a,b)=>Tracker.byFocus(a.r,b.r));
  for(const [k,{g,r}] of list.entries()){
   const v=checkGrowth(g,r),events=(g.reviewHistory||[]).filter(x=>x[4]===r.tr.uid);
-  out.push([groups.indexOf(g)+1,g.name,r.tr.uid,'严格递增',k+1,marks(r.score),v.pending.length?'未完成':v.pass?'通过':'未通过',v.reason,r.overall??null,r.tr.checked?'是':'否',...v.diam,...v.focus.map(marks),marks(v.median),...[v.low,v.down,v.flat,v.missing,v.pending,v.warning].map(a=>a.join('、')),r.boxes.map((q,i)=>q?.p&&(q.p.confirmed||q.p.status==='manual')?days[i]:'').filter(Boolean).join('、'),...g.files.map(f=>known(f).date||''),v.floor*100,...v.focus.map(x=>Number.isFinite(x)?100*x:null),r.auditOnly?'仅复核':'完整候选',r.tr.custom?'手动':r.tr.extended?'多起点补充':'主搜索',r.tr.supportDays?.join('、')||r.tr.seed+1,r.zone,r.consistency,r.tr.similarity,r.tr.count,r.boxes.flatMap((q,i)=>q?.outside?[days[i]]:[]).join('、'),r.boxes.flatMap((q,i)=>onSource(q)?[]:[days[i]]).join('、'),r.tr.changedCentre?null:r.tr.maxBidirectionalError,
+  out.push([groups.indexOf(g)+1,g.name,r.tr.uid,'Strict increase',k+1,marks(r.score),v.pending.length?'Incomplete':v.pass?'Passed':'Failed',v.reason,r.overall??null,r.tr.checked?'Yes':'No',...v.diam,...v.focus.map(marks),marks(v.median),...[v.low,v.down,v.flat,v.missing,v.pending,v.warning].map(a=>a.join(', ')),r.boxes.map((q,i)=>q?.p&&(q.p.confirmed||q.p.status==='manual')?days[i]:'').filter(Boolean).join(', '),...g.files.map(f=>known(f).date||''),v.floor*100,...v.focus.map(x=>Number.isFinite(x)?100*x:null),r.auditOnly?'Review only':'Complete candidates',r.tr.custom?'Manual':r.tr.extended?'Additional seeds':'Primary search',r.tr.supportDays?.join(', ')||r.tr.seed+1,r.zone,r.consistency,r.tr.similarity,r.tr.count,r.boxes.flatMap((q,i)=>q?.outside?[days[i]]:[]).join(', '),r.boxes.flatMap((q,i)=>onSource(q)?[]:[days[i]]).join(', '),r.tr.changedCentre?null:r.tr.maxBidirectionalError,
    ...r.boxes.flatMap((q,i)=>{
     const m=readAt(r,q),f=g.files[i],a=measureAt(r,q)?originalXY(f,q):null,rim=a&&q.p.rim;
     return [f.name,a?.x,a?.y,m?.method,...(usingOuter()?fitValues(m,f):[m?.prob]),m?.pixels,rim?2*g.um*rim.r:null,rim?.support]
-   }),...v.diam.map(d=>d&&v.diam[0]?100*d/v.diam[0]:null),...v.diam.map(d=>d&&v.diam[0]?100*(d/v.diam[0]-1):null),events.length,events.at(-1)?.[1],r.historyOnly?'是':'否',r.tr.coreDirect,r.tr.coreAvg])
+   }),...v.diam.map(d=>d&&v.diam[0]?100*d/v.diam[0]:null),...v.diam.map(d=>d&&v.diam[0]?100*(d/v.diam[0]-1):null),events.length,events.at(-1)?.[1],r.historyOnly?'Yes':'No',r.tr.coreDirect,r.tr.coreAvg])
  }
  return csv(out)
 }
-$('audit').onclick=()=>download(new Blob([screeningCSV()],{type:'text/csv;charset=utf-8'}),'微序3.8_增长与对焦核查.csv');
+$('audit').onclick=()=>download(new Blob([screeningCSV()],{type:'text/csv;charset=utf-8'}),'LUAD-Organoid-3.8.1_Growth_and_focus.csv');
 function setRanking(){
  validate();for(const g of groups)protectDrawings(g,config(g));
  for(const g of groups)rerank(g,false);excludeOverlaps(groups);gradeRows(groups)
@@ -2040,7 +2040,7 @@ async function checkRepeatedField(source,frames,prior){
  const match=(a,b)=>a.w0===b.w0&&a.h0===b.h0&&a.g.length===b.g.length&&a.g.every((v,i)=>v===b.g[i]);
  for(let a=0;a<frames.length;a++)for(let b=0;b<a;b++){
   if(match(frames[a],frames[b])&&await sameImage(source.files[a],source.files[b]))
-   throw Error('Day '+(b+1)+' 与 Day '+(a+1)+' 在 8 位分析图上完全相同，请检查重复输入及原图位深。')
+   throw Error('Day '+(b+1)+' and Day '+(a+1)+' have identical 8-bit analysis images. Check for duplicates and verify source bit depth.')
  }
  for(const g of prior){
   const used=new Set();
@@ -2051,20 +2051,20 @@ async function checkRepeatedField(source,frames,prior){
    }
    if(used.size!==a+1)break
   }
-  if(used.size===7)throw Error('与「'+g.name+'」的七张分析图全部重复。请移除重复视野或核实原图与位深。')
+  if(used.size===7)throw Error('All seven analysis images match those in "'+g.name+'". Remove the duplicate field or verify source images and bit depth.')
  }
 }
 async function analyzeAll(){
- if(!staged.length||staged.some(g=>!completeInput(g.files)))return notice('每组必须正好 7 张图像。');
+ if(!staged.length||staged.some(g=>!completeInput(g.files)))return notice('Each group needs exactly 7 images.');
  if(!confirmOrder(staged)||!askReset())return;
- await task('分析七日序列',async()=>{
+ await task('Analyzing image series',async()=>{
   validate();const result=[];
   const batch=large?await bigSources():{sources:staged,next:null};
   for(let i=0;i<batch.sources.length;i++){
    const source=batch.sources[i],frames=[],thumb=[],warnings=new Set();
    try{
     for(let j=0;j<7;j++){
-     const file=source.files[j];progress('读取并定位候选',source.name+'　·　Day '+(j+1)+' / 7',(i+j/10)/batch.sources.length);
+     const file=source.files[j];progress('Loading and locating candidates',source.name+' · Day '+(j+1)+' / 7',(i+j/10)/batch.sources.length);
      await delay(8);
      const c=await load(file),info=known(file);
      if(info.warning)warnings.add(info.warning);
@@ -2072,15 +2072,15 @@ async function analyzeAll(){
      thumb.push(reduced(c,Math.min(large?430:760,c.width)));frames.push(f)
     }
     if(!large)await checkRepeatedField(source,frames,result);
-    const conf=config(source);progress('核对局部区与单球清晰度',source.name+'　·　'+(i+1)+' / '+batch.sources.length,(i+.74)/batch.sources.length);await delay(20);
+    const conf=config(source);progress('Checking regions and sharpness',source.name+' · '+(i+1)+' / '+batch.sources.length,(i+.74)/batch.sources.length);await delay(20);
     const {graph,pool}=Tracker.analyze(frames);
     for(let f of frames){delete f.coarse;delete f.raw;delete f.tex}
     pool.forEach((t,k)=>{t.uid='T'+pad(k+1);t.initial=t.points.map(q=>q&&{...q})});
     const g={...source,...conf,frames,graph,pool,thumb,warnings:[...warnings],limit:optNum('amount'),custom:0};
     rerank(g);result.push(g)
-   }catch(e){throw Error(source.name+'　'+e.message)}
+   }catch(e){throw Error(source.name+' '+e.message)}
   }
-  progress('整理候选','准备核查七次直径',1);await delay(12);if(cancelled)return;
+  progress('Preparing candidates','Preparing to check seven diameters',1);await delay(12);if(cancelled)return;
   excludeOverlaps(result);gradeRows(result);
   groups=result;plan=batch.next;gi=0;boardView=groups.length>1;zoneFilter='';showZone=false;chooseN();review=!boardView&&!groups[0].full.length;all=false;zoom=true;notice('');show('staging',false);stage();if(large){show('sceneView');pickDay=0}window.scrollTo(0,0);
   await screenGrowth()
@@ -2094,12 +2094,12 @@ function accepted(g,r){
 const selected=g=>g.full.filter(r=>r.tr.checked&&accepted(g,r));
 function verifySelection(gs,row=null){
  assertCurrent(gs);
- if(pendingGrowth())throw Error('请先完成七次测量核查。');
+ if(pendingGrowth())throw Error('Complete all seven measurement checks first.');
  for(const g of gs){
-  if(!groups.includes(g))throw Error('分析已更新，请重新选择。');
+  if(!groups.includes(g))throw Error('Analysis changed. Select again.');
   const list=row?[row]:g.full.filter(r=>r.tr.checked);
   for(const r of list)if(!g.full.includes(r)||!accepted(g,r))
-   throw Error('这条轨迹未通过七次增长与对焦核查，不能导出。')
+   throw Error('This track failed growth or focus review and cannot be exported.')
  }
 }
 function mkCanvas(src,q,size){
@@ -2135,11 +2135,11 @@ async function measureCandidates(gs){
   for(let j=0;j<7;j++){
    const waiting=list.filter(r=>measureAt(r,r.boxes[j])&&!readAt(r,r.boxes[j]));
    if(!waiting.length)continue;
-   progress('测量单个目标',g.name+'　·　Day '+(j+1)+' / 7',(gs.indexOf(g)+j/7)/gs.length);
+   progress('Measuring object',g.name+' · Day '+(j+1)+' / 7',(gs.indexOf(g)+j/7)/gs.length);
    await delay(4);
    const c=await load(g.files[j]);
    for(let k=0;k<waiting.length;k+=parallel){
-    progress('核对七次直径与对焦',g.name+' · Day '+(j+1)+' / 7　'+(k+1)+' / '+waiting.length,(gs.indexOf(g)+(j+k/waiting.length)/7)/gs.length);
+    progress('Reviewing seven diameters and focus',g.name+' · Day '+(j+1)+' / 7 '+(k+1)+' / '+waiting.length,(gs.indexOf(g)+(j+k/waiting.length)/7)/gs.length);
     const batch=waiting.slice(k,k+parallel);
     if(usingOuter()){
      // Circle fitting is synchronous. Commit each result directly to its own tracked point.
@@ -2191,14 +2191,14 @@ function pinSelection(g){
  }
 }
 function csvBoard(gs=groups){
- const table=[['总名次','视野','局部区','目标','区内名次','组内名次','是否选中','七日清晰分','最弱时间点','最低清晰分',...Array.from({length:7},(_,j)=>'Day '+(j+1)),'同球相似分','局部一致分','背景干净分','排序分']];
+ const table=[['Overall rank','Field','Region','Object','Region rank','Field rank','Selected','Series sharpness','Least sharp frame','Lowest sharpness',...Array.from({length:7},(_,j)=>'Day '+(j+1)),'Object similarity','Region consistency','Background clarity','Ranking score']];
  for(const a of leaderboard(gs)){
   const d=a.daily.filter(Number.isFinite),m=d.length?Math.min(...d):null;
-  table.push([a.overall,a.group,a.zone,a.id,a.localRank,a.rank,a.checked?'是':'否',marks(a.sharpness),a.daily.map((v,i)=>m!=null&&m===v?'Day '+(i+1):'').filter(Boolean).join('、'),marks(m),...a.daily.map(marks),marks(a.similarity),marks(a.consistency),marks(a.clean),marks(a.score)])
+  table.push([a.overall,a.group,a.zone,a.id,a.localRank,a.rank,a.checked?'Yes':'No',marks(a.sharpness),a.daily.map((v,i)=>m!=null&&m===v?'Day '+(i+1):'').filter(Boolean).join(', '),marks(m),...a.daily.map(marks),marks(a.similarity),marks(a.consistency),marks(a.clean),marks(a.score)])
  }
  return csv(table)
 }
-$('scoreExport').onclick=()=>download(new Blob([csvBoard()],{type:'text/csv;charset=utf-8'}),'微序_全部候选排名.csv');
+$('scoreExport').onclick=()=>download(new Blob([csvBoard()],{type:'text/csv;charset=utf-8'}),'LUAD-Organoid-3.8.1_Candidate_ranking.csv');
 $('zoneToggle').onclick=()=>{showZone=!showZone;draw(true)};
 $('scope').onchange=()=>{
  if(!groups.length)return;
@@ -2219,7 +2219,7 @@ function zoneTile(c,g,q,r,i){
 
 // One row per initial trajectory and timepoint. A blank is never a zero.
 function allPointsCSV(gs=groups){
- const rows=[['视野编号','视野','轨迹ID','时点','原图文件','采集时间','时间来源','距前次_小时','主配准','类别','定位状态','进入选图','已选','选图或复核原因','读数状态','直径_µm','相对D1净变化_%','测量方法','标定_µm每像素','原图追踪X_px','原图追踪Y_px','追踪初始半径_px','原图裁图中心X_px','原图裁图中心Y_px','出图边长_px','出图越界','原图分析窗左_px','原图分析窗上_px','分析窗宽_px','计入像素','扣除邻球像素','模型分数','原图拟合中心X_px','原图拟合中心Y_px','拟合半径_px','拟合支持比例','清晰分','低清晰','双层边缘','双层边缘人工认可','轮廓说明','算法设定','复核次数','版本']];
+ const rows=[['Field ID','Field','Track_ID','Time point','Source image','Acquisition time','Time source','Interval_hours','Main registration','Category','Tracking status','Eligible for export','Selected','Selection or review reason','Reading status','Diameter_µm','Net_change_from_D1_%','Measurement method','Calibration_µm_per_px','Source_tracking_X_px','Source_tracking_Y_px','Initial_tracking_radius_px','Source_crop_center_X_px','Source_crop_center_Y_px','Export_width_px','Crop outside field','Source_window_left_px','Source_window_top_px','Window_width_px','Included pixels','Neighbor pixels excluded','Model_score','Source_fit_center_X_px','Source_fit_center_Y_px','Fitted_radius_px','Fit support','Sharpness','Low sharpness','Double edge','Double edge accepted manually','Contour notes','Method settings','Review count','Version']];
  for(const g of gs){
   const byTrack=new Map([...g.full,...g.weak].map(r=>[r.tr,r])),audited=new Set(auditRows(g)),picked=new Set(selected(g));
   for(const tr of g.pool){
@@ -2229,23 +2229,23 @@ function allPointsCSV(gs=groups){
    for(let i=0;i<7;i++){
     const file=g.files[i],meta=known(file),o=file.rect||{x:0,y:0},q=r.boxes[i],p=tr.points[i],s=g.frames[i].s;
     const m=active?readAt(r,q):null,d=v?.diam[i],a=originalXY(file,q),c=m?.circle,w=m?.analysisWindow;
-    const status=p?.status==='skip'?'已排除':!p?'未定位':p.status==='review'?'位置待核':p.status==='manual'?'人工定位':'已定位';
-    const state=p?.status==='skip'?'已排除':!active?'未纳入逐帧核查':m?.method==='人工排除'?'人工不计直径':!measureAt(r,q)?'无可核对测量':!m?'待测':!d?'缺测':m.needsReview&&!m.reviewAccepted?'双层待核':measurementWarning(g,r,i,m)?'有提醒':'有读数';
-    rows.push([groups.indexOf(g)+1,g.name,tr.uid,'D'+(i+1),file.name,meta.date,meta.dateSource,inputTiming(g,i).hours,g.graph.main.includes(i)?'是':'否',
-     active?r.auditOnly?'仅复核':'完整候选':'其他轨迹',status,v?.pass?'是':'否',picked.has(r)?'是':'否',v?.reason||r.why||tr.reason||(!active?'定位或裁图未通过':''),state,d,d&&v?.diam[0]?100*(d/v.diam[0]-1):null,m?.method,g.um,
-     p?(p.x+.5)*s+o.x:null,p?(p.y+.5)*s+o.y:null,p?p.r*s:null,a?.x,a?.y,g.px,q?q.outside?'是':'否':'',
+    const status=p?.status==='skip'?'Excluded':!p?'Not located':p.status==='review'?'Verify position':p.status==='manual'?'Manually located':'Located';
+    const state=p?.status==='skip'?'Excluded':!active?'Outside frame review':m?.method==='Manual exclusion'?'Diameter excluded manually':!measureAt(r,q)?'No measurement to verify':!m?'Pending':!d?'Missing':m.needsReview&&!m.reviewAccepted?'Review double edge':measurementWarning(g,r,i,m)?'Warning':'Measured';
+    rows.push([groups.indexOf(g)+1,g.name,tr.uid,'D'+(i+1),file.name,meta.date,meta.dateSource,inputTiming(g,i).hours,g.graph.main.includes(i)?'Yes':'No',
+     active?r.auditOnly?'Review only':'Complete candidates':'Other tracks',status,v?.pass?'Yes':'No',picked.has(r)?'Yes':'No',v?.reason||r.why||tr.reason||(!active?'Tracking or crop failed':''),state,d,d&&v?.diam[0]?100*(d/v.diam[0]-1):null,m?.method,g.um,
+     p?(p.x+.5)*s+o.x:null,p?(p.y+.5)*s+o.y:null,p?p.r*s:null,a?.x,a?.y,g.px,q?q.outside?'Yes':'No':'',
      w?w.left+o.x:null,w?w.top+o.y:null,w?.w,m?.pixels,m?.overlapPixels,m?.prob,c?c.x+o.x:null,c?c.y+o.y:null,c?.r,c?.support,
-     v?.focus[i]!=null?100*v.focus[i]:null,v?.focus[i]!=null?v.low.includes('D'+(i+1))?'是':'否':'',m?.needsReview?'是':'',m?.reviewAccepted?'是':'',m?measurementWarning(g,r,i,m):'',measurementKey(),counts[i],'3.8'])
+     v?.focus[i]!=null?100*v.focus[i]:null,v?.focus[i]!=null?v.low.includes('D'+(i+1))?'Yes':'No':'',m?.needsReview?'Yes':'',m?.reviewAccepted?'Yes':'',m?measurementWarning(g,r,i,m):'',measurementKey(),counts[i],'3.8.1'])
    }
   }
  }
  return csv(rows)
 }
 function auditGeometry(gs){
- return JSON.stringify({version:'3.8',units:'px',note:'逐帧核查数据，含未入选。坐标相对原始全图，左上角为原点，像素中心坐标为半整数。多边形为预测或手描边界。重叠时 maskRLE 为计量依据，included 和 excluded 按 [原图行索引,起列索引,连续像素数] 给出。',fields:gs.map(g=>({
+ return JSON.stringify({version:'3.8.1',units:'px',note:'Frame review includes unselected tracks. Coordinates refer to the full original image, with the origin at the upper left and pixel centers at half integers. Polygons are predicted or traced boundaries. For overlaps, maskRLE defines the measured mask. The included and excluded arrays use [source row, starting column, run length].',fields:gs.map(g=>({
   id:groups.indexOf(g)+1,field:g.name,umPerPx:g.um,analysis:measurementKey(),exportSidePx:g.px,
   frames:g.files.map((file,i)=>({day:i+1,file:file.name,time:known(file).date||null})),
-  tracks:auditRows(g).map(r=>({id:r.tr.uid,category:r.auditOnly?'仅复核':'完整候选',selected:!!r.tr.checked,reason:r.qc.reason,days:r.boxes.map((q,i)=>{
+  tracks:auditRows(g).map(r=>({id:r.tr.uid,category:r.auditOnly?'Review only':'Complete candidates',selected:!!r.tr.checked,reason:r.qc.reason,days:r.boxes.map((q,i)=>{
    const m=readAt(r,q),o=g.files[i].rect||{x:0,y:0};
    if(!m)return null;
    const c=m.circle;
@@ -2255,21 +2255,21 @@ function auditGeometry(gs){
   })}))
  }))})
 }
-$('allPoints').onclick=()=>download(new Blob([allPointsCSV()],{type:'text/csv;charset=utf-8'}),'微序3.8_全轨迹逐帧.csv');
-$('historyCsv').onclick=()=>download(new Blob([reviewHistoryCSV()],{type:'text/csv;charset=utf-8'}),'微序3.8_人工操作日志.csv');
-$('auditBundle').onclick=()=>task('导出复核数据',async()=>{
+$('allPoints').onclick=()=>download(new Blob([allPointsCSV()],{type:'text/csv;charset=utf-8'}),'LUAD-Organoid-3.8.1_All_track_frames.csv');
+$('historyCsv').onclick=()=>download(new Blob([reviewHistoryCSV()],{type:'text/csv;charset=utf-8'}),'LUAD-Organoid-3.8.1_Manual_edits.csv');
+$('auditBundle').onclick=()=>task('Exporting review data',async()=>{
  const z=new LocalZip();
- await z.add('全轨迹逐帧.csv',allPointsCSV());
- await z.add('人工操作日志.csv',reviewHistoryCSV());
- await z.add('增长与对焦核查.csv',screeningCSV());
- await z.add('视野与时间.csv',inputAuditCSV());
- await z.add('核查轮廓.json',auditGeometry(groups));
- await z.add('说明.txt','微序 3.8。全轨迹表包含每条初始轨迹与后续手动目标，每个时点一行，含未入选、可能重复及未测记录。请按视野编号和轨迹 ID 配对。未测与未定位均留空，不能按 0 计算或视作独立样本。仅复核的值不可直接用于统计。核查轮廓只含纳入详细核查的轨迹，坐标以原始全图为准。人工日志仅覆盖当前分析批次。保留原始输入，勿仅凭拟合支持率判断边界。');
- download(z.finish(),'微序3.8_复核数据.zip')
+ await z.add('All_track_frames.csv',allPointsCSV());
+ await z.add('Manual_edits.csv',reviewHistoryCSV());
+ await z.add('Growth_and_focus.csv',screeningCSV());
+ await z.add('Fields_and_times.csv',inputAuditCSV());
+ await z.add('Review_contours.json',auditGeometry(groups));
+ await z.add('README.txt','LUAD Organoid 3.8.1. The full track table includes initial and manually added tracks, one row per time point. It includes unselected, possibly duplicated and unmeasured records. Match by field ID and track ID. Missing positions and readings are blank. Do not count them as 0 or independent samples. Exclude review-only readings from direct statistical analysis. Review contours include only tracks checked in detail and use full-image coordinates. The manual log covers this batch only. Keep all original files and assess boundaries beyond fit support alone.');
+ download(z.finish(),'LUAD-Organoid-3.8.1_Review.zip')
 });
 
 function summary(){
- txt('historyCsv','人工日志 ('+reviewHistoryCount()+')');
+ txt('historyCsv','Manual edits ('+reviewHistoryCount()+')');
  $('historyCsv').disabled=!reviewHistoryCount();
  $('allPoints').disabled=$('auditBundle').disabled=false;
  if(large&&plan&&!$('sceneView').hidden)paintMap();
@@ -2278,7 +2278,7 @@ function summary(){
   n++;r.boxes.forEach((q,i)=>{if(photoNote(g,r,i,getM(q)).caution)caution++})
  }
  const p=7*n;
- txt('settingsHint',(groups.some(g=>g.manualSet)?'含手选 · ':'')+(isGlobal()?'全批合并 · ':'各组独立 · ')+'已选 '+n+' 个目标 · '+p+' 张裁图'+(caution?' · '+caution+' 张轮廓需复核':''));
+ txt('settingsHint',(groups.some(g=>g.manualSet)?'Manual picks · ':'')+(isGlobal()?'Batch ranking · ':'By field · ')+'Selected '+n+' objects · '+p+' crops'+(caution?' · '+caution+' contours to review':''));
  try{assertCurrent(groups)}catch(e){
   txt('settingsHint',e.message);
   for(const id of ['excel','save','saveView','exportFigures','measure','scoreExport','audit','inputAudit','reviewBook','allPoints','auditBundle'])$(id).disabled=true;
@@ -2288,14 +2288,14 @@ function summary(){
  $('audit').disabled=!groups.some(g=>auditRows(g).length);$('reviewBook').disabled=$('audit').disabled||pendingGrowth();
  $('scoreExport').disabled=!groups.some(g=>g.full.length);
  if(pendingGrowth()){
-  txt('settingsHint','七次核查尚未完成，继续核查后才会确定最终排名。');
+  txt('settingsHint','Review incomplete. Resume to determine the final ranking.');
   for(const id of ['excel','save','saveView','exportFigures','scoreExport'])$(id).disabled=true;
-  $('measure').disabled=false;txt('measure','继续核查');show('measure');return
+  $('measure').disabled=false;txt('measure','Resume review');show('measure');return
  }
  show('measure',false);
  $('excel').disabled=$('exportFigures').disabled=$('save').disabled=!p;
  $('saveView').disabled=!selected(current()).length;
- txt('saveView','当前视野 ('+selected(current()).length+')')
+ txt('saveView','Current field ('+selected(current()).length+')')
 }
 function stat(label,v){
  const a=marks(v);return '<div class="metric"><span>'+label+'</span><div class="meter"><i style="width:'+a+'%"></i></div><span class="mono">'+a+'</span></div>'
@@ -2324,7 +2324,7 @@ async function refreshMissing(list,rev){
     if(!c.isConnected)continue;
     paintNative(src,q,size,tx,ty);renderTile(c,g,q,i,focus,r)
    }
-  }catch(e){notice('预览无法读取原图，请核对文件。'+e.message);return}
+  }catch(e){notice('Preview could not load the source. Check the file. '+e.message);return}
   await delay(3)
  }
 }
@@ -2354,56 +2354,56 @@ function draw(keep=false){
  if(!batch)boardView=false;
  if(boardView)review=false;
  $('tabs').innerHTML='';show('tabs',batch);
- $('tabs').append(button('总排名 · '+table.length,()=>{boardView=true;all=false;review=false;zoneFilter='';draw()},boardView?'active':''));
+ $('tabs').append(button('Overall ranking · '+table.length,()=>{boardView=true;all=false;review=false;zoneFilter='';draw()},boardView?'active':''));
  groups.forEach((g,i)=>{
   const el=button(g.name+' · '+g.full.length,()=>{gi=i;review=!g.full.length;all=false;zoneFilter='';boardView=false;draw()},!boardView&&i===gi?'active':'');
-  el.title='合格 '+g.full.length+' 个，待复核 '+g.weak.length+' 个';$('tabs').append(el)
+  el.title='Eligible '+g.full.length+', to review '+g.weak.length+' ';$('tabs').append(el)
  });
  show('personalBox',!global&&!boardView);show('addTarget',!boardView);
  show('saveView',batch&&!boardView);show('switcher',!boardView);
- txt('fieldName',boardView?'全部视野 · 七日清晰度排名':active.name);
- txt('fieldInfo',boardView?groups.length+' 组原图　·　'+tiles.size+' 个局部区有合格目标　·　'+table.length+' 条合格轨迹':active.cal+'　'+Number(active.um.toFixed(6))+' µm/像素　·　'+active.px+' × '+active.px+' px　·　实际边长 '+(active.px*active.um).toFixed(1)+' µm');$('personal').value=active.limit;
+ txt('fieldName',boardView?'All fields · Series sharpness':active.name);
+ txt('fieldInfo',boardView?groups.length+' image sets · '+tiles.size+' regions with eligible objects · '+table.length+' eligible tracks':active.cal+' '+Number(active.um.toFixed(6))+' µm/px · '+active.px+' × '+active.px+' px · Actual width '+(active.px*active.um).toFixed(1)+' µm');$('personal').value=active.limit;
  const tips=[],pending=pendingGrowth();
  {
   const scope=boardView?groups:[active],candidates=scope.flatMap(g=>g.candidates||[]),counts=f=>candidates.filter(r=>f(r.qc)).length;
-  tips.push('完整候选 '+candidates.length+' 条，通过核查 '+counts(c=>c.pass)+' 条。'+(pending?'核查未完成。':'')+'下降 '+counts(c=>c.down.length)+'，持平 '+counts(c=>c.flat.length)+'，缺测 '+counts(c=>c.missing.length)+'，清晰度低 '+counts(c=>c.low.length)+'（原因可重叠）。');
+  tips.push('Complete candidates '+candidates.length+', passed '+counts(c=>c.pass)+'. '+(pending?'Review incomplete. ':'')+'Decrease '+counts(c=>c.down.length)+', unchanged '+counts(c=>c.flat.length)+', missing '+counts(c=>c.missing.length)+', low sharpness '+counts(c=>c.low.length)+' (reasons may overlap).');
   const dual=scope.flatMap(g=>auditRows(g)).reduce((n,r)=>n+r.qc.uncertain.length,0);
-  if(dual)tips.push(dual+' 帧疑似双层边缘，原读数保留，核对前不自动入选。点击表内直径可查看和修订。');
+  if(dual)tips.push(dual+' frames may have a double edge. Values are kept but automatic selection is paused. Click the diameter to review or edit.');
   const disconnected=scope.filter(g=>g.graph.main.length<7);
-  if(disconnected.length)tips.push('配准未连通全部时点，不能组成完整轨迹。'+disconnected.map(g=>g.name+' 缺 '+g.files.flatMap((_,i)=>g.graph.main.includes(i)?[]:['D'+(i+1)]).join('、')).join('，')+'。');
+  if(disconnected.length)tips.push('Registration did not connect all frames. A complete track is unavailable. '+disconnected.map(g=>g.name+' missing '+g.files.flatMap((_,i)=>g.graph.main.includes(i)?[]:['D'+(i+1)]).join(', ')).join(', ')+'.');
   const padded=scope.flatMap(g=>g.full).filter(r=>r.boxes.some(q=>q?.outside)).length;
-  if(padded)tips.push('已启用透明补边。'+padded+' 条合格轨迹含补边，透明区域没有原图像素。');
+  if(padded)tips.push('Transparent padding enabled. '+padded+' eligible tracks contain padding. Transparent areas contain no source pixels.');
   const extraCount=scope.reduce((n,g)=>n+(g.extras||[]).length,0);
-  if(extraCount)tips.push('另有 '+extraCount+' 条仅供复核。裁窗越界、形态存疑或定位不完整的轨迹只保留可核对的时点，均不计入排名。');
-  tips.push((candidates.length||extraCount?'“增长与对焦核查 CSV”分别标出完整候选与复核记录。':'该范围没有完整候选，可查“视野与时间 CSV”核对各视野。')+'严格筛选用于选图，不能代表全组生长。')
+  if(extraCount)tips.push('Another '+extraCount+' records are for review only. Tracks with clipped crops, uncertain shapes or incomplete positions retain only verifiable time points and are excluded from ranking.');
+  tips.push((candidates.length||extraCount?'Growth and focus CSV distinguishes complete candidates from review records. ':'No complete candidates in this range. Check Fields and times CSV for details. ')+'Strict selection is for illustration and cannot represent overall growth.')
  }
  const visible=boardView?groups:[active];
  renderLedger(visible);
  const noTracks=visible.filter(g=>!g.full.length).map(g=>g.name);
- if(boardView&&noTracks.length)tips.push(noTracks.join('、')+' 未筛到合格球，点击对应视野可复核。');
+ if(boardView&&noTracks.length)tips.push(noTracks.join(', ')+' has no eligible object. Click the field to review.');
  if(!boardView){
   tips.push(...active.warnings);
   const outside=active.files.map((_,i)=>i).filter(j=>!active.graph.main.includes(j));
-  if(outside.length)tips.push('Day '+outside.map(j=>j+1).join('、')+' 无法与主要序列可靠配准。');
-  if(active.px>Math.min(active.frames[0].w0,active.frames[0].h0)&&$('edge').value==='skip')tips.push('裁图边长超过原图短边。请减小边长或启用透明补边。');
-  if(global&&batch)tips.push('勾选按全批名次确定。当前视野有 '+active.full.length+' 个合格球，自动入选数可能为 0。')
+  if(outside.length)tips.push('Day '+outside.map(j=>j+1).join(', ')+' could not be aligned reliably with the main series.');
+  if(active.px>Math.min(active.frames[0].w0,active.frames[0].h0)&&$('edge').value==='skip')tips.push('Crop width exceeds the shorter side. Reduce it or enable transparent padding.');
+  if(global&&batch)tips.push('Selection follows batch ranks. This field contains '+active.full.length+' eligible objects. The number selected may be 0.')
  }
- if(global&&table.length<n)tips.push('要求前 '+n+' 名，只有 '+table.length+' 个合格球，未用待复核项补足。');
- else if(!global&&visible.some(g=>g.full.length<g.limit))tips.push('部分视野合格数少于设定值，仅选实际合格数。');
+ if(global&&table.length<n)tips.push('Requested top '+n+' but only '+table.length+' objects qualified. Review records were not added.');
+ else if(!global&&visible.some(g=>g.full.length<g.limit))tips.push('Some fields have fewer eligible objects than requested. Only eligible objects are included.');
  const times=timingNotice(visible);if(times)tips.push(times);
  const empty=boardView?!table.length:!active.full.length;
  const first=boardView?(groups.find(g=>g.candidates?.length)||groups.find(g=>g.weak.length)||active):active;
  show('reviewEntry',empty&&!pending&&!review);
- txt('reviewNow',first.weak.length?'查看待复核 · '+first.weak.length+' 条':'手动指定目标');
- txt('reviewGuide',(boardView?'进入 '+first.name+'。':'')+'可逐帧核对位置和轮廓。修订后仍须通过七次核查。');
+ txt('reviewNow',first.weak.length?'Review tracks · '+first.weak.length+' tracks':'Add object manually');
+ txt('reviewGuide',(boardView?'Open '+first.name+'. ':'')+'Check positions and contours frame by frame. Edits still require all seven checks.');
  $('reviewNow').onclick=()=>{
   gi=groups.indexOf(first);boardView=false;review=true;zoneFilter='';all=false;draw();
   if(!first.weak.length)return openEditor(first,null,0);
   $('tableWrap').scrollIntoView({block:'start'})
  };
- txt('attention',tips.join('　'));show('attention',tips.length);
+ txt('attention',tips.join(' '));show('attention',tips.length);
  const set=review?active.weak.map(r=>({r,g:active,i:gi})):table.filter(x=>boardView||x.g===active);
- const zones=$('zoneFilter');zones.replaceChildren(new Option('全部局部区',''));
+ const zones=$('zoneFilter');zones.replaceChildren(new Option('All regions',''));
  const lookup=new Map();
  for(const {r,i,g} of set)if(r.zone){
   const k=i+'/'+r.zone;
@@ -2411,23 +2411,23 @@ function draw(keep=false){
   lookup.get(k).count++
  }
  if(!lookup.has(zoneFilter))zoneFilter='';
- for(const [k,{r,g,count}] of lookup)zones.add(new Option((boardView?g.name+' · ':'')+r.zone+' · '+count+' 球',k));
+ for(const [k,{r,g,count}] of lookup)zones.add(new Option((boardView?g.name+' · ':'')+r.zone+' · '+count+' objects',k));
  zones.value=zoneFilter;show('zoneFilter',!!lookup.size);
  const rows=set.filter(({g,r,i})=>zoneFilter?zoneFilter===i+'/'+r.zone:all||r.tr.checked||r.tr.custom||(boardView&&global?r.overall<=n:r.pos<=g.limit));
  for(let [id,yes,m] of [['complete',!review,active.full.length],['partial',review,active.weak.length]]){
-  $(id).classList.toggle('active',yes);txt(id,(id==='complete'?'合格序列':'待复核')+'　'+m)
+  $(id).classList.toggle('active',yes);txt(id,(id==='complete'?'Complete tracks':'Review')+' '+m)
  }
- txt('thumbToggle',zoom?'预览直径图':'放大单个目标');txt('zoneToggle',showZone?'返回单球':'看局部视野');show('thumbToggle',!showZone);
- txt('showAll',all?'只看前排与已选':'显示其余候选');show('showAll',!zoneFilter&&(all||set.length>rows.length));
- $('head').innerHTML='<tr><th>'+(review?'待复核原因':'名次 · 排序分')+'</th>'+active.files.map((f,i)=>'<th><span class="day">Day '+(i+1)+'</span></th>').join('')+'</tr>';
+ txt('thumbToggle',zoom?'Preview diameters':'Zoom in on object');txt('zoneToggle',showZone?'Back to object':'Local fields');show('thumbToggle',!showZone);
+ txt('showAll',all?'Show top and selected only':'Show remaining candidates');show('showAll',!zoneFilter&&(all||set.length>rows.length));
+ $('head').innerHTML='<tr><th>'+(review?'Review reason':'Rank · Score')+'</th>'+active.files.map((f,i)=>'<th><span class="day">Day '+(i+1)+'</span></th>').join('')+'</tr>';
  $('rows').innerHTML='';
  for(const {r,g,i:idx} of rows){
   const tr=document.createElement('tr'),t=r.tr,lead=document.createElement('td'),ready=r.complete&&!r.duplicate&&!pending;
   const title=boardView?pad(idx+1)+' '+g.name:g.name;
-  lead.innerHTML='<div class="ranktitle"><label><input type="checkbox" '+(t.checked?'checked ':'')+(ready&&r.n?'':'disabled')+'><span class="id">'+(r.complete?'#'+pad(r.overall):t.uid)+'</span></label>　<span class="tag '+(r.complete?'':'warn')+'">'+(r.complete?marks(r.score)+' 分':r.n+' / 7 张')+'</span></div><div class="fieldid">'+esc(title)+' · '+t.uid+'</div><div class="minor">'+(r.zone||'区未确认')+(r.localRank?' 区内 #'+r.localRank+' · 组内 #'+r.pos:'')+'</div>'+stat('清晰',r.score)+stat('相似',t.similarity)+stat('局部',t.consistency||0)+stat('干净',r.clean)+(r.complete?'':'<div class="why">'+esc(r.why||'定位或裁图不完整')+'</div>');
+  lead.innerHTML='<div class="ranktitle"><label><input type="checkbox" '+(t.checked?'checked ':'')+(ready&&r.n?'':'disabled')+'><span class="id">'+(r.complete?'#'+pad(r.overall):t.uid)+'</span></label> <span class="tag '+(r.complete?'':'warn')+'">'+(r.complete?marks(r.score)+' pts':r.n+' / 7 frames')+'</span></div><div class="fieldid">'+esc(title)+' · '+t.uid+'</div><div class="minor">'+(r.zone||'Region unconfirmed')+(r.localRank?' Region #'+r.localRank+' · Field #'+r.pos:'')+'</div>'+stat('Sharpness',r.score)+stat('Similarity',t.similarity)+stat('Local',t.consistency||0)+stat('Isolation',r.clean)+(r.complete?'':'<div class="why">'+esc(r.why||'Incomplete tracking or crop')+'</div>');
   if(ready){
-   const pic=button('七日拼图',()=>task('生成七日对照图',()=>rowPicture(g,r)),'sm stripBtn');
-   pic.title='下载这一行的对照图，包含局部轮廓、直径和相对值';lead.append(pic)
+   const pic=button('7-day panel',()=>task('Making the comparison panel',()=>rowPicture(g,r)),'sm stripBtn');
+   pic.title='Download a comparison of contours, diameters and relative values for this track';lead.append(pic)
   }
   lead.querySelector('input').onchange=e=>{
    pinSelection(g);t.checked=t.manualWanted=e.target.checked;summary()
@@ -2437,27 +2437,27 @@ function draw(keep=false){
   const scores=dayScores(r),low=Math.min(...scores.filter(Number.isFinite));
   r.boxes.forEach((q,i)=>{
    const td=document.createElement('td'),p=t.points[i];
-   let s=!q?(p&&p.status==='skip'?'已排除':'未匹配'):q.bad?'超出边界':p.status==='review'?'核对位置':(p.status==='manual'||p.confirmed)?'已确认':q.old?'含原标尺':q.outside?'透明补边':'';
-   if(q?.outside&&!q.bad&&s!=='透明补边')s+=' · 补边';
+   let s=!q?(p&&p.status==='skip'?'Excluded':'No match'):q.bad?'Out of bounds':p.status==='review'?'Check position':(p.status==='manual'||p.confirmed)?'Confirmed':q.old?'Source scale bar':q.outside?'Transparent padding':'';
+   if(q?.outside&&!q.bad&&s!=='Transparent padding')s+=' · Padded';
    const tile=button('',()=>openEditor(g,r,i),'tile'+(!eligible(q)?' warn':'')+(!q?' missing':''));
-   tile.title=g.files[i].name+' · '+(known(g.files[i]).date||'')+' · '+(p&&p.reason||s||'查看或修正');
+   tile.title=g.files[i].name+' · '+(known(g.files[i]).date||'')+' · '+(p&&p.reason||s||'Inspect or edit');
    if(q){
     const c=cv(224);if(showZone)zoneTile(c,g,q,r,i);else renderTile(c,g,q,i,zoom,r,lazy);tile.append(c);
-    if(s&&(zoom||!eligible(q)||q.outside)){const tag=document.createElement('span');tag.className='tag '+(s==='已确认'?'':'warn');tag.textContent=s;tile.append(tag)}
+    if(s&&(zoom||!eligible(q)||q.outside)){const tag=document.createElement('span');tag.className='tag '+(s==='Confirmed'?'':'warn');tag.textContent=s;tile.append(tag)}
    }else tile.textContent=s;
    td.append(tile);
-   const daily=document.createElement('div');daily.className='daily'+(scores[i]===low?' low':'');daily.textContent=(scores[i]===low?'最弱 ':'清晰 ')+marks(scores[i]);td.append(daily);
+   const daily=document.createElement('div');daily.className='daily'+(scores[i]===low?' low':'');daily.textContent=(scores[i]===low?'Lowest ':'Sharpness ')+marks(scores[i]);td.append(daily);
    const m=readAt(r,q),d=diameter(g,m),lbl=document.createElement('div');lbl.className='measureline';
    const hint=measurementWarning(g,r,i,m);
    if(hint){lbl.classList.add('caution');lbl.title=hint}
-   lbl.innerHTML=d?'<b>'+(hint?'⚠ ':'')+d.toFixed(1)+'</b> µm　<span>'+(base?(100*d/base).toFixed(1)+'%':'无基线')+'</span>':m&&m.invalid?(m.method==='人工排除'?'不计直径':'请手描'):measureAt(r,q)?'待测量':'—';
+   lbl.innerHTML=d?'<b>'+(hint?'⚠ ':'')+d.toFixed(1)+'</b> µm <span>'+(base?(100*d/base).toFixed(1)+'%':'No baseline')+'</span>':m&&m.invalid?(m.method==='Manual exclusion'?'Exclude diameter':'Trace needed'):measureAt(r,q)?'Pending':'—';
    td.append(lbl);tr.append(td)
   });
   $('rows').append(tr)
  }
  refreshMissing(lazy,rev);
- show('emptyResult',!rows.length);txt('emptyResult',pending?'核查尚未完成，请点击“继续核查”。':review?'没有其他候选，可手动指定。':visible.some(g=>g.weak.length)?'暂无合格序列。点击“查看待复核”可核对原图。':'暂无合格序列。可手动指定目标。');
- txt('legend',(showZone?'圆环仅标位置，未纳入局部区的候选显示单球预览。':zoom?'当前为中心放大图。':'当前为直径图预览。')+'  # 为全批名次。橙色清晰分标明该球最弱时间点。⚠ 请核对轮廓。评分用于本批排序。');
+ show('emptyResult',!rows.length);txt('emptyResult',pending?'Review incomplete. Click Resume review.':review?'No more candidates. Add an object manually.':visible.some(g=>g.weak.length)?'No eligible series. Click Review tracks to inspect the source images.':'No eligible series. Add an object manually.');
+ txt('legend',(showZone?'Circles mark positions only. Objects outside local regions are shown individually.':zoom?'Showing enlarged centers.':'Showing diameter overlays.')+'  # indicates batch rank. Orange scores mark the least sharp frame. ⚠ Check the contour. Scores rank objects within this batch.');
  $('tableWrap').scrollTop=keep?oldY:0;$('tableWrap').scrollLeft=keep?oldX:0;
  summary()
 }
@@ -2472,7 +2472,7 @@ function reselect(){
 }
 $('amount').onchange=reselect;
 for(let el of document.querySelectorAll('[data-n]'))el.onclick=()=>{$('amount').value=el.dataset.n;reselect()};
-$('personal').onchange=()=>{try{current().limit=optNum('personal');chooseN(current());all=false;draw();notice('')}catch(e){$('personal').value=current().limit;notice(e.message+' 已保留本组原设定 '+current().limit+' 名。')}};
+$('personal').onchange=()=>{try{current().limit=optNum('personal');chooseN(current());all=false;draw();notice('')}catch(e){$('personal').value=current().limit;notice(e.message+' Kept the previous group limit of '+current().limit+'.')}};
 for(let id of ['side','edge','fallback'])$(id).onchange=()=>{
  if(!groups.length){notice('');if(large&&scene)paintMap();return}
  try{
@@ -2505,13 +2505,13 @@ function editHasChanges(){
 function approveReplacement(action,commit=false){
  const m=edit.m?.method;
  const saved=edit.raw?.measure?.method;
- const protectedName=v=>v==='手描轮廓'?'手描轮廓':v==='人工排除'?'“不计直径”标记':'';
- const label=protectedName(m)||(!edit.origin&&edit.x==null&&edit.raw?.status==='skip'?'“排除此帧”标记':'')||
-   (commit&&(protectedName(saved)||(edit.raw?.status==='skip'?'“排除此帧”标记':'')||(editHasChanges()?'尚未保存的修订':'')));
+ const protectedName=v=>v==='Manual outline'?'a manual outline':v==='Manual exclusion'?'a diameter exclusion':'';
+ const label=protectedName(m)||(!edit.origin&&edit.x==null&&edit.raw?.status==='skip'?'an excluded frame':'')||
+   (commit&&(protectedName(saved)||(edit.raw?.status==='skip'?'an excluded frame':'')||(editHasChanges()?'unsaved edits':'')));
  if(!label)return true;
- const id=(edit.r?.tr.uid||'新目标')+' · D'+(edit.i+1);
- return confirm(id+' 已有'+label+'。'+action+'将替换这项记录。'+
-   (commit?'此操作立即生效。':'点击“确认本帧”后生效。')+'是否继续？取消可保留原记录。')
+ const id=(edit.r?.tr.uid||'New object')+' · D'+(edit.i+1);
+ return confirm(id+' already has '+label+'. '+action+' will replace this record. '+
+   (commit?'Changes take effect immediately. ':'Changes take effect when you click Confirm frame. ')+'Continue? Cancel to keep the current record.')
 }
 function canEditVisible(q){
  if(!q)return false;
@@ -2542,13 +2542,13 @@ async function openEditor(g,r,i){
   edit={g,r,i,src,origin:q,moved:!q,x:q?q.x:null,y:q?q.y:null,raw,m:q&&q.p.measure||null,paint:false,zoom:false,stroke:null};
   $('workspace').inert=true;show('editor');$('prev').disabled=i===0;$('next').disabled=i===6;
   show('skip',!!r&&!!raw&&raw.status!=='skip');show('revert',!!r);
-  txt('editTitle',g.name+'　·　'+(r?r.tr.uid:'手动指定新目标')+'　/　Day '+(i+1)+(known(g.files[i]).date?'　'+known(g.files[i]).date.replace('T',' '):''));
-  txt('confirmPoint',r?'确认本帧':'从这里追踪 7 天');
+  txt('editTitle',g.name+' · '+(r?r.tr.uid:'Add object manually')+' / Day '+(i+1)+(known(g.files[i]).date?' '+known(g.files[i]).date.replace('T',' '):''));
+  txt('confirmPoint',r?'Confirm frame':'Track from here for 7 frames');
   const ref=r&&r.boxes.findIndex((a,j)=>eligible(a)&&j!==i);
   show('reference',!!r&&ref>=0);
   if(r&&ref>=0){
    $('ref').width=$('ref').height=168;renderTile($('ref'),g,r.boxes[ref],ref,true);
-   txt('refText','Day '+(ref+1)+' 局部参考　·　'+g.files[ref].name+'。请检查周围结构与目标位置。')
+   txt('refText','Day '+(ref+1)+' Local reference · '+g.files[ref].name+'. Check the surrounding structures and the object position.')
   }
   drawEdit()
  }catch(e){toast(e.message)}
@@ -2571,10 +2571,10 @@ function drawEdit(){
  const {g,i,src,m,paint,zoom:large}=edit,q=boxEdit(),f=$('field'),cut=$('cut');
  f.width=src.width;f.height=src.height;
  const k=ctx(f);k.drawImage(src,0,0);
- txt('editText',paint?'沿右侧目标外缘描一圈，松开后自动闭合。':'点击原图或裁图指定追踪点。方向键从黄色十字微调 1 px，按住 Shift 微调 5 px。绿色方框表示出图范围。');
+ txt('editText',paint?'Trace the outer edge on the right. Release to close the outline.':'Click the source or crop to set the tracking point. Arrow keys move the yellow cross by 1 px. Hold Shift to move by 5 px. The green square marks the export area.');
  const seed=q?editorSeed(q):null,fmt=(x,y)=>x.toFixed(1)+' / '+y.toFixed(1);
- txt('coords',q?'追踪点 '+fmt(...seed)+'　裁图中心 '+fmt(q.x,q.y)+' px':'请在原图中点击目标中心');
- $('coords').title=g.files[i].name+(q?' · 初始半径 '+(q.p.r*g.frames[i].s).toFixed(2)+' px':'');
+ txt('coords',q?'Tracking point '+fmt(...seed)+' Crop center '+fmt(q.x,q.y)+' px':'Click the object center in the source image');
+ $('coords').title=g.files[i].name+(q?' · Initial radius '+(q.p.r*g.frames[i].s).toFixed(2)+' px':'');
  const thickness=Math.max(2,src.width/530);
  if(q){
   k.save();k.fillStyle='rgba(8,27,31,.20)';k.beginPath();k.rect(0,0,f.width,f.height);k.rect(q.left,q.top,g.px,g.px);k.fill('evenodd');k.restore();
@@ -2595,15 +2595,15 @@ function drawEdit(){
   if(!m&&!paint){
    u.strokeStyle='#26f1c6';u.lineWidth=2;u.beginPath();u.arc(w/2,w/2,6,0,2*Math.PI);u.stroke()
   }
- }else{u.fillStyle='#667c74';u.font='26px sans-serif';u.textAlign='center';u.fillText('请在原始视野中点选目标',320,320)}
- txt('cutInfo',!q?'尚未定位':q.bad?(canEditVisible(q)?'仅复核 · 裁图越界':'超出边界'):q.outside?'透明补边 · '+g.px+' × '+g.px+' px':large?'局部放大':g.px+' × '+g.px+' px');
+ }else{u.fillStyle='#667c74';u.font='26px sans-serif';u.textAlign='center';u.fillText('Select the object in the original field',320,320)}
+ txt('cutInfo',!q?'Unlocated':q.bad?(canEditVisible(q)?'Review only · Crop out of bounds':'Out of bounds'):q.outside?'Transparent padding · '+g.px+' × '+g.px+' px':large?'Zoom':g.px+' × '+g.px+' px');
  const d=diameter(g,m);
- txt('segInfo',q&&q.bad&&!canEditVisible(q)?(g.mosaic?'当前窗口不足，请换用较小边长或重新选区。':'当前边长超出原图，请换用较小边长或透明补边。'):m?(d?d.toFixed(1)+' µm · ':'')+m.method+(m.circle?' · 圆周偏差 P90 '+m.circle.p90.toFixed(1)+' px · 最长异常弧 '+m.circle.arcDeg.toFixed(0)+'°':'')+'　'+measurementWarning(g,edit.r,i,m):q?'可点'+(usingOuter()?'重新拟合':'重新分割')+'，或沿目标轮廓手描。':'');
- txt('scaleEdit',large?'完整裁图':'放大核对');txt('paint',paint?'取消手描':'手描轮廓');cut.classList.toggle('paintmode',paint);
+ txt('segInfo',q&&q.bad&&!canEditVisible(q)?(g.mosaic?'Region too small. Reduce the crop or select another region.':'Crop exceeds the source. Reduce the width or enable transparent padding.'):m?(d?d.toFixed(1)+' µm · ':'')+m.method+(m.circle?' · Radial deviation P90 '+m.circle.p90.toFixed(1)+' px · Longest outlier arc '+m.circle.arcDeg.toFixed(0)+'°':'')+' '+measurementWarning(g,edit.r,i,m):q?'Click '+(usingOuter()?'Refit':'Resegment')+' or trace the outline by hand.':'');
+ txt('scaleEdit',large?'Full crop':'Zoom in');txt('paint',paint?'Cancel trace':'Trace outline');cut.classList.toggle('paintmode',paint);
  for(const id of ['exportOne','paint','autoSeg','scaleEdit','skipSize','confirmPoint'])$(id).disabled=!canEditVisible(q)||paint&&id!=='paint';
  const locked=!edit.r?.complete||pendingGrowth()||edit.moved||m!==getM(edit.r.boxes[i]);
  if(locked)$('exportOne').disabled=true;
- $('exportOne').title=locked?'修订后请先保存并通过七日核查。':'';
+ $('exportOne').title=locked?'Save changes and complete the seven-frame review first.':'';
 
 }
 function xy(el,e){
@@ -2618,7 +2618,7 @@ function reposition(x,y){
  const o=edit.origin,start=o&&editorSeed(o);
  const moved=!o||Math.hypot(x-start[0],y-start[1])>1e-8;
  if(!moved&&!edit.moved)return;
- if(!approveReplacement('移动追踪点并重新测量'))return;
+ if(!approveReplacement('Moving the tracking point and remeasuring'))return;
  edit.moved=moved;
  edit.x=edit.moved?x:o.x;edit.y=edit.moved?y:o.y;
  edit.m=edit.moved?null:o.p.measure||null;drawEdit()
@@ -2662,21 +2662,21 @@ $('cut').onpointerup=e=>{
  if(!edit||!edit.stroke)return;
  const p=edit.stroke,{src,x,y}=edit;edit.stroke=null;
  const q=boxEdit();if(p.length<6||area(p)<10||!inside(p,x,y)||p.some(([u,v])=>u<=0||v<=0||u>=src.width||v>=src.height||u<=q.left||v<=q.top||u>=q.left+edit.g.px-1||v>=q.top+edit.g.px-1)){
-  toast('轮廓需包住中心点，并完整落在原图和裁图内。请重新描一圈。');drawEdit();return
+  toast('Trace around the center. Keep the outline inside both the source and crop. Please try again.');drawEdit();return
  }
  edit.paint=false;
- if(!approveReplacement('保存新手描轮廓')){drawEdit();return}
- updateEditMask({method:'手描轮廓',poly:p,pixels:countMask(p),warning:''},true)
+ if(!approveReplacement('Saving a new manual outline')){drawEdit();return}
+ updateEditMask({method:'Manual outline',poly:p,pixels:countMask(p),warning:''},true)
 };
 $('cut').onpointercancel=()=>{if(edit){edit.stroke=null;drawEdit()}};
 $('paint').onclick=()=>{edit.paint=!edit.paint;edit.stroke=null;drawEdit()};
 $('scaleEdit').onclick=()=>{edit.zoom=!edit.zoom;drawEdit()};
-$('skipSize').onclick=()=>edit.m?.method!=='人工排除'&&approveReplacement('改为不计直径')&&updateEditMask({method:'人工排除',poly:[],invalid:true,warning:'未计算直径'},true);
-$('autoSeg').onclick=()=>approveReplacement(usingOuter()?'重新拟合':'重新分割')&&task(usingOuter()?'拟合当前外缘':'分割当前目标',measureEdit);
+$('skipSize').onclick=()=>edit.m?.method!=='Manual exclusion'&&approveReplacement('Excluding this diameter')&&updateEditMask({method:'Manual exclusion',poly:[],invalid:true,warning:'Diameter excluded'},true);
+$('autoSeg').onclick=()=>approveReplacement(usingOuter()?'Refit':'Resegment')&&task(usingOuter()?'Fit current outer edge':'Segment current object',measureEdit);
 function canLeaveEdit(){
  if(!edit)return true;
  const dirty=editHasChanges();
- return !dirty||confirm('当前帧的修订还未保存。要放弃这次修订吗？选择“取消”可返回并确认本帧。')
+ return !dirty||confirm('Discard unsaved changes to this frame? Cancel to return and confirm the frame.')
 }
 function closeEdit(){show('editor',false);edit=null;runToken++;$('workspace').inert=working}
 $('closeEdit').onclick=()=>{if(canLeaveEdit())closeEdit()};
@@ -2709,14 +2709,14 @@ function syncEvidence(t){
   }
  })
 }
-function finishEdit(t,action='确认本帧'){
+function finishEdit(t,action='Confirm frame'){
  const g=edit.g;recordReview(g,t,edit.i,action,edit.raw);
  syncEvidence(t);delete t.recheck;delete t.maxBidirectionalError;
  Tracker.qualify(g.frames,t,g.graph.zones);
- if(!t.reason&&!Tracker.auditDirections(g.frames,g.graph,t)){t.reason='逐日双向定位不一致';t.recheck=true}
+ if(!t.reason&&!Tracker.auditDirections(g.frames,g.graph,t)){t.reason='Inconsistent forward and backward tracking';t.recheck=true}
  if(g.mosaic){for(const f of groups)rerank(f,false);excludeOverlaps(groups)}else rerank(g,false);gradeRows(g.mosaic?groups:[g]);overview();
  const row=g.full.concat(g.weak).find(r=>r.tr===t);
- if(g.mosaic&&row.duplicate)toast('这条轨迹与其他视野重合，未重复纳入。');
+ if(g.mosaic&&row.duplicate)toast('This track overlaps another field and was counted only once.');
  if(!row.complete||!boardView&&g!==current()){gi=groups.indexOf(g);boardView=false;zoneFilter=''}
  if(!edit.r&&g.manualSet)t.manualWanted=true;
  chooseCurrent();
@@ -2727,44 +2727,44 @@ function finishEdit(t,action='确认本帧'){
 }
 function rememberAuto(){
  const {g,r,i,raw}=edit,t=r.tr,a=t.initial[i],m=raw?.measure;
- if(a&&m&&(m.method.startsWith('StarDist')||m.method==='独立外缘拟合')&&raw.status===a.status&&a.x===raw.x&&a.y===raw.y&&a.r===raw.r){
+ if(a&&m&&(m.method.startsWith('StarDist')||m.method==='Outer-edge fit')&&raw.status===a.status&&a.x===raw.x&&a.y===raw.y&&a.r===raw.r){
   (t.autoMasks??=[])[i]={m,px:g.px,um:g.um,algorithm:measurementKey()}
  }
 }
 $('revert').onclick=()=>{
- if(!approveReplacement('还原自动位置和测量',true))return;
+ if(!approveReplacement('Restoring the automatic position and measurement',true))return;
  const {g,r,i,src}=edit,t=r.tr,b=t.initial[i];rememberAuto();
  const p=b?{...b}:null,stored=t.autoMasks?.[i];
  if(p){
   const q=Tracker.region([g.frames[i]],{points:[p]},g.px,!g.mosaic&&$('edge').value==='pad')[0];
   if(eligible(q)||(onSource(q)&&canEditVisible(q))){
    if(stored&&stored.px===g.px&&stored.um===g.um&&stored.algorithm===measurementKey())p.measure=stored.m?.reviewAccepted?{...stored.m,reviewAccepted:false}:stored.m;
-   else return task('还原自动位置',async()=>{
+   else return task('Restoring the automatic position',async()=>{
     p.measure=await measure(src,q,g,i);if(cancelled)return;
-    t.points[i]=p;finishEdit(t,'还原自动位置')
+    t.points[i]=p;finishEdit(t,'Restoring the automatic position')
    })
   }
  }
- t.points[i]=p;finishEdit(t,'还原自动位置')
+ t.points[i]=p;finishEdit(t,'Restoring the automatic position')
 };
-$('skip').onclick=()=>{if(!approveReplacement('排除此帧',true))return;const t=edit.r.tr;if(!t.points[edit.i])return closeEdit();rememberAuto();t.points[edit.i]={...t.points[edit.i],status:'skip'};finishEdit(t,'排除此帧')};
-$('confirmPoint').onclick=()=>task('保存目标位置',async()=>{
+$('skip').onclick=()=>{if(!approveReplacement('Exclude frame',true))return;const t=edit.r.tr;if(!t.points[edit.i])return closeEdit();rememberAuto();t.points[edit.i]={...t.points[edit.i],status:'skip'};finishEdit(t,'Exclude frame')};
+$('confirmPoint').onclick=()=>task('Saving object position',async()=>{
  const {g,r,i}=edit;
  if(cancelled)return;
  let q=boxEdit();if(!canEditVisible(q))return;
  if(!edit.m){
   await measureEdit();if(cancelled)return;q=boxEdit();
-  if(edit.m?.needsReview&&!edit.m.reviewAccepted){toast('有双层边缘，请核对新轮廓后再次确认。');return}
+  if(edit.m?.needsReview&&!edit.m.reviewAccepted){toast('Double edge detected. Check the new outline and confirm again.');return}
  }
  if(edit.m?.needsReview&&!edit.m.reviewAccepted){
-  if(!confirm('该帧疑似有两层边缘。请先放大查看。确定已核对整圈且当前轮廓是目标边界吗？选择“取消”可返回，手描或排除该帧。'))return;
+  if(!confirm('This frame may have two edges. Zoom in and inspect the entire outline. Does it follow the intended boundary? Cancel to trace or exclude this frame.'))return;
   edit.m={...edit.m,reviewAccepted:true};
  }
  // Do not mutate a ranked track or consume a manual ID until every read succeeds.
  const t=r?{...r.tr,points:r.tr.points.map(p=>p&&{...p})}:Tracker.manual(g.frames,g.graph,i,q.x,q.y,q.p.r);
  const before=t.points[i],moved=!before||!Number.isFinite(before.x)||Math.hypot(before.x-q.p.x,before.y-q.p.y)>.001;
  const status=!edit.moved&&before&&before.status!=='review'?before.status:'manual';
- t.points[i]={...before,...q.p,status,confirmed:true,measure:edit.m,reason:'人工确认'};
+ t.points[i]={...before,...q.p,status,confirmed:true,measure:edit.m,reason:'Confirmed manually'};
  if(moved){
   const f=g.frames[i],point=t.points[i];
   delete point.optics;delete point.rim;
@@ -2779,7 +2779,7 @@ $('confirmPoint').onclick=()=>task('保存目标位置',async()=>{
   t.initial=t.points.map((p,j)=>j===i?{...before,optics:p.optics,rim:p.rim}:p&&{...p});
   g.pool.push(t)
  }
- finishEdit(r?r.tr:t);toast('已保存 '+t.uid+' · Day '+(i+1)+(pendingGrowth()?'，待完成七次核查。':'，已更新筛选结果。'))
+ finishEdit(r?r.tr:t);toast('Saved '+t.uid+' · Day '+(i+1)+(pendingGrowth()?'. Seven-frame review pending.':'. Selection updated.'))
 });
 $('addTarget').onclick=()=>openEditor(current(),null,0);
 window.addEventListener('keydown',e=>{
@@ -2794,19 +2794,19 @@ window.addEventListener('keydown',e=>{
  }
 });
 function download(blob,name){
- if(working&&cancelled)throw Error('已取消');
+ if(working&&cancelled)throw Error('Cancelled');
  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),90000)
 }
-function png(c){return new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(Error('图像编码失败，请缩小批次。')),'image/png'))}
-$('exportOne').onclick=()=>task('导出单张直径图',async()=>{
+function png(c){return new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(Error('Image encoding failed. Try a smaller batch.')),'image/png'))}
+$('exportOne').onclick=()=>task('Exporting a diameter overlay',async()=>{
  let q=boxEdit();if(!q||q.bad)return;
  const {g,r,i,src}=edit;
- if(!r||edit.moved||edit.m!==getM(r.boxes[i])||edit.paint)throw Error('请先保存本帧并完成七次核查。');
+ if(!r||edit.moved||edit.m!==getM(r.boxes[i])||edit.paint)throw Error('Save this frame and complete the seven-frame review first.');
  verifySelection([g],r);
  const c=mkCanvas(src,q,g.px);
  labelFrame(c,g,r,i,q,edit.m);
- download(await png(c),pad(groups.indexOf(g)+1)+'_'+safe(g.name)+'_'+(r?r.tr.uid:'ROI')+'_Day'+(i+1)+'_直径.png');
- toast('已导出核查通过的单张直径图。')
+ download(await png(c),pad(groups.indexOf(g)+1)+'_'+safe(g.name)+'_'+(r?r.tr.uid:'ROI')+'_Day'+(i+1)+'_diameter.png');
+ toast('Exported the reviewed diameter overlay.')
 });
 function safe(s){return String(s).replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').slice(0,55).replace(/[. ]+$/g,'')}
 function csv(rows){return '\ufeff'+rows.map(row=>row.map(v=>{
@@ -2815,14 +2815,14 @@ function csv(rows){return '\ufeff'+rows.map(row=>row.map(v=>{
  return '"'+s.replace(/"/g,'""')+'"'
 }).join(',')).join('\r\n')}
 function cause(q){
- if(!q)return '无可靠对应或已排除';
- if(q.bad)return '边界不足';
- if(!eligible(q))return '匹配待复核';
- return [(q.p.status==='manual'||q.p.confirmed)?'人工确认':'',q.outside?'透明补边':'',q.old?'含原图标尺':'',getM(q)?'':'未测量'].filter(Boolean).join('，')
+ if(!q)return 'Unreliable match or excluded';
+ if(q.bad)return 'Insufficient margin';
+ if(!eligible(q))return 'Check match';
+ return [(q.p.status==='manual'||q.p.confirmed)?'Confirmed manually':'',q.outside?'Transparent padding':'',q.old?'Source scale bar':'',getM(q)?'':'Unmeasured'].filter(Boolean).join(', ')
 }
 function frameNote(g,r,i){
  const q=r.boxes[i];
- return [cause(q),measurementWarning(g,r,i,getM(q))].filter(Boolean).join('，')
+ return [cause(q),measurementWarning(g,r,i,getM(q))].filter(Boolean).join(', ')
 }
 function tabulate(gs){
  const result=[];
@@ -2838,7 +2838,7 @@ function tabulate(gs){
 async function exportZones(z,g,group){
  const chosen=selected(g).sort((a,b)=>a.overall-b.overall||a.pos-b.pos);
  if(!chosen.length)return;
- const dir=group+'/局部视野/',zones=g.graph.zones||[],dim=360,step=372,W=2616;
+ const dir=group+'/Local_fields/',zones=g.graph.zones||[],dim=360,step=372,W=2616;
  const ink='#0b3738',muted='#436763',page='#f1f6f5',rule='#cfe1dd',accent='#0d7164';
  const colors=['#5ff2cf','#ffce6b','#a7ceff','#ffafdc','#ddff7f','#acacff','#ffad8a'];
  const num=n=>Number.isFinite(n)?(n*100).toFixed(1):'—';
@@ -2921,10 +2921,10 @@ async function exportZones(z,g,group){
   const width=Math.max(w+48,1180),x=(width-w)/2,cols=4,offset=128+h;
   const c=cv(width,offset+46+Math.ceil(chosen.length/cols)*36+26),k=ctx(c);
   drawRect(k,0,0,c.width,c.height,'white');
-  paintText(k,title+'    /    Day 1  视野定位',24,37,31,ink,700,'left',width-500);
-  paintText(k,tiles.length+' 个局部区    ·    '+chosen.length+' 个入选目标',width-24,37,23,muted,600,'right',462);
+  paintText(k,title+'    /    Day 1  Field map',24,37,31,ink,700,'left',width-500);
+  paintText(k,tiles.length+' regions    ·    '+chosen.length+' selected objects',width-24,37,23,muted,600,'right',462);
   drawRect(k,24,67,width-48,2,rule);
-  paintText(k,'虚线为局部匹配区，空心圆仅标中心。# 表示全局名次。',24,93,20,muted,500,'left',width-560);
+  paintText(k,'Dashed boxes show matching regions. Circles mark centers. # indicates overall rank.',24,93,20,muted,500,'left',width-560);
   ruler(k,width-24,93,480,s,20);
   k.save();k.translate(x,116);k.beginPath();k.rect(0,0,w,h);k.clip();
   k.imageSmoothingQuality='high';k.drawImage(g.thumb[0],0,0,w,h);
@@ -2942,7 +2942,7 @@ async function exportZones(z,g,group){
   }),w,h,16);
   k.restore();
   drawRect(k,24,offset,width-48,35,page);
-  paintText(k,'全局名次与目标编号      /      所属局部区      /      七日清晰度',34,offset+18,19,muted,600);
+  paintText(k,'Overall rank and object ID      /      Region      /      Series sharpness',34,offset+18,19,muted,600);
   chosen.forEach((r,i)=>{
    const dx=30+(i%cols)*(width-48)/cols,dy=offset+59+36*Math.floor(i/cols);
    drawRect(k,dx,dy-9,8,18,targetColors(r));
@@ -2950,12 +2950,12 @@ async function exportZones(z,g,group){
   });
   return c
  }
- const first=fieldOverview();await z.add(dir+'Day1_视野定位.png',await png(first));first.width=1;
+ const first=fieldOverview();await z.add(dir+'Day1_Field_map.png',await png(first));first.width=1;
  if(!tiles.length)return;
  // Decode each full image once per field. Keep just local tiles until they are assembled.
  const compact=tiles.length>9;
  for(let i=0;i<7;i++){
-  if(cancelled)throw Error('已取消');
+  if(cancelled)throw Error('Cancelled');
   const src=await load(g.files[i]);
   for(const a of tiles){
    const o=a.zone.points[i];if(!o)continue;
@@ -2969,19 +2969,19 @@ async function exportZones(z,g,group){
   const {zone,side,source,parts}=a;
   const extended=side>zone.side+.001,ratio=dim/side;
   for(let pageNo=0;pageNo<parts.length;pageNo++){
-   if(cancelled)throw Error('已取消');
+   if(cancelled)throw Error('Cancelled');
    const rows=parts[pageNo],part=parts.length>1?'    ·    '+(pageNo+1)+' / '+parts.length:'';
    const c=cv(W,dim+232+Math.ceil(rows.length/3)*52),k=ctx(c);
    drawRect(k,0,0,W,c.height,'white');
-   paintText(k,title+'    /    局部区 '+zone.id+part,16,37,31,ink,700,'left',1250);
-   paintText(k,'局部一致分 '+num(zone.consistency)+'     ·     匹配区边长 '+(zone.side*g.um).toFixed(1)+' µm     ·     入选 '+a.rows.length+' 个目标',W-16,37,24,muted,600,'right',1290);
+   paintText(k,title+'    /    Region '+zone.id+part,16,37,31,ink,700,'left',1250);
+   paintText(k,'Region consistency '+num(zone.consistency)+'     ·     Matching width '+(zone.side*g.um).toFixed(1)+' µm     ·     Selected '+a.rows.length+' objects',W-16,37,24,muted,600,'right',1290);
    drawRect(k,12,70,W-24,2,rule);
    for(let i=0;i<7;i++){
     const x=12+i*step,o=zone.points[i];
     paintText(k,'Day '+(i+1),x+2,104,25,ink,700);
     ruler(k,x+dim-2,104,252,ratio,19);
     if(!o||!source[i]){
-     drawRect(k,x,132,dim,dim,page);paintText(k,'未能定位',x+dim/2,132+dim/2,20,muted,500,'center');continue
+     drawRect(k,x,132,dim,dim,page);paintText(k,'Unlocated',x+dim/2,132+dim/2,20,muted,500,'center');continue
     }
     const im=compact?await createImageBitmap(source[i]):source[i];
     k.save();k.translate(x,132);k.drawImage(im,0,0);
@@ -2996,17 +2996,17 @@ async function exportZones(z,g,group){
     k.restore()
    }
    drawRect(k,12,dim+150,W-24,2,rule);
-   paintText(k,'空心圆仅标示追踪中心，# 表示全局名次。'+(extended?' 虚线为局部匹配区，外侧保留周边图像。':'')+' 七张图按 Day 1 方向对齐，倍率相同。灰绿色补边处无原始图像。',16,dim+184,21,muted,500,'left',2120);
-   paintText(k,'显示边长 '+(side*g.um).toFixed(1)+' µm',W-16,dim+184,21,muted,500,'right',420);
+   paintText(k,'Circles mark tracking centers only. # indicates overall rank.'+(extended?' Dashed boxes show matching regions with extra context outside them.':'')+' All seven images are aligned to Day 1 at the same scale. Gray-green padding has no source pixels.',16,dim+184,21,muted,500,'left',2120);
+   paintText(k,'Display width '+(side*g.um).toFixed(1)+' µm',W-16,dim+184,21,muted,500,'right',420);
    rows.forEach((r,j)=>{
     const x=12+(j%3)*868,y=dim+236+52*Math.floor(j/3);
     drawRect(k,x,y-21,852,42,page);drawRect(k,x,y-21,10,42,colors[a.rows.indexOf(r)%colors.length]);
     paintText(k,rank(r),x+28,y,23,ink,700,'left',166);
-    paintText(k,'区内第 '+(r.localRank||'—')+' 名',x+206,y,21,muted,500,'left',177);
-    paintText(k,'清晰 '+num(r.tr.sharpness)+'     相似 '+num(r.tr.similarity)+'     区内 #'+r.localRank,x+390,y,22,accent,600,'left',444)
+    paintText(k,'Region rank '+(r.localRank||'—')+' ',x+206,y,21,muted,500,'left',177);
+    paintText(k,'Sharpness '+num(r.tr.sharpness)+'     Similarity '+num(r.tr.similarity)+'     Region #'+r.localRank,x+390,y,22,accent,600,'left',444)
    });
    const suffix=parts.length===1?'':'_'+pad(pageNo+1);
-   await z.add(dir+safe(zone.id)+'_七日对照'+suffix+'.png',await png(c));c.width=1
+   await z.add(dir+safe(zone.id)+'_Series'+suffix+'.png',await png(c));c.width=1
   }
   if(!compact)for(const im of source)if(im)im.width=1;
   source.length=0
@@ -3015,13 +3015,13 @@ async function exportZones(z,g,group){
 
 async function exportJob(gs,onlyBook=false){
  verifySelection(gs);
- if(!gs.some(g=>selected(g).length))throw Error('请先选择目标。');
+ if(!gs.some(g=>selected(g).length))throw Error('Select objects first.');
  overview();
  const results=tabulate(gs);
 
  const journal=!onlyBook&&$('publication').checked;
- const audit=[['视野编号','视野','目标','Day','源文件','局部左_px','局部上_px','原图中心X_px','原图中心Y_px','原图裁剪左_px','原图裁剪上_px','边长_px','原图标定_um_per_px','定位依据','修正X_px','修正Y_px','原位深裁图','是否透明补边']];
- const z=onlyBook?null:new LocalZip(),records=[['视野编号','视野','目标ID','完整序列','组内名次','排序分','Day','图像文件','原采集时间','相似分','清晰分','干净分','状态','中心X_px','中心Y_px','裁图左_px','裁图上_px','边长_px','标定_um_per_px','标定来源','实际边长_um','新增标尺_um',...(usingOuter()?['测量方法','手描像素数','直径_um']:['分割方法','掩膜像素数','等效直径_um']),'Day1相对值_%','净变化_%',...(usingOuter()?fitColumns():['分割实例分数']),'反向误差_px','复核备注','直径图片','图上文字','总名次','局部区','区内名次','局部一致分','当日清晰分','筛查备注']],polys=[],info=[],targets=[];
+ const audit=[['Field ID','Field','Object','Day','Source file','Region_left_px','Region_top_px','Source_center_X_px','Source_center_Y_px','Source_crop_left_px','Source_crop_top_px','Width_px','Source_scale_um_per_px','Tracking evidence','Correction_X_px','Correction_Y_px','Native bit depth crop','Transparent padding']];
+ const z=onlyBook?null:new LocalZip(),records=[['Field ID','Field','Object ID','Complete series','Field rank','Ranking score','Day','Image file','Acquisition time','Similarity','Sharpness','Isolation','Status','Center_X_px','Center_Y_px','Crop_left_px','Crop_top_px','Width_px','Calibration_um_per_px','Calibration source','Actual width_um','New_scale_bar_um',...(usingOuter()?['Measurement method','Traced_pixels','Diameter_um']:['Segmentation method','Mask pixels','Equivalent_diameter_um']),'Day1_relative_%','Net_change_%',...(usingOuter()?fitColumns():['Instance score']),'Reverse_error_px','Review notes','Diameter image','Image label','Overall rank','Region','Region rank','Region consistency','Daily sharpness','Screening notes']],polys=[],info=[],targets=[];
  let done=0;
  for(const g of gs){
   const index=groups.indexOf(g)+1,group=pad(index)+'_'+safe(g.name);
@@ -3044,50 +3044,50 @@ async function exportJob(gs,onlyBook=false){
     const src=await load(g.files[i]),file=g.files[i];
     for(const {r,index,dest,res,mont,parts} of list){
      const q=r.boxes[i],m=getM(q),d=res.diameters[i],base=res.diameters[0],t=r.tr;
-     const reason=res.notes[i],name='Day'+(i+1)+'.png',pic=dest+'/直径标注/'+name;
+     const reason=res.notes[i],name='Day'+(i+1)+'.png',pic=dest+'/Diameter_overlays/'+name;
      const title=photoNote(g,r,i,m).text;
-     if(!onlyBook)records.push([index,g.name,t.uid,'是',r.pos,marks(r.score),i+1,file.name,known(file).date,marks(t.similarity),marks(t.sharpness),marks(r.clean),'已裁图',q&&q.x,q&&q.y,q&&q.left,q&&q.top,g.px,g.um,g.cal,g.px*g.um,+$('ruler').value,m&&m.method,m&&m.pixels,d,d&&base?100*d/base:null,d&&base?100*(d/base-1):null,...(usingOuter()?fitValues(m,file):[m&&m.prob]),q&&q.p.fb,reason,title?pic:'',title,r.overall,r.zone,r.localRank,marks(r.consistency),marks(q?.p?.optics?.clarity),r.why]);
-     written++;progress(onlyBook?'正在嵌入直径图':'导出原始裁图与直径图',g.name+'　·　'+written+' / '+total,.96*written/total);
+     if(!onlyBook)records.push([index,g.name,t.uid,'Yes',r.pos,marks(r.score),i+1,file.name,known(file).date,marks(t.similarity),marks(t.sharpness),marks(r.clean),'Cropped',q&&q.x,q&&q.y,q&&q.left,q&&q.top,g.px,g.um,g.cal,g.px*g.um,+$('ruler').value,m&&m.method,m&&m.pixels,d,d&&base?100*d/base:null,d&&base?100*(d/base-1):null,...(usingOuter()?fitValues(m,file):[m&&m.prob]),q&&q.p.fb,reason,title?pic:'',title,r.overall,r.zone,r.localRank,marks(r.consistency),marks(q?.p?.optics?.clarity),r.why]);
+     written++;progress(onlyBook?'Embedding diameter overlays':'Exporting original crops and diameter overlays',g.name+' · '+written+' / '+total,.96*written/total);
      if(written%5===0)await delay(1);
      const c=mkCanvas(src,q,g.px);
      if(mont)fillContact(mont,g,r,i,c,q,m);
      let plain;
      if(!onlyBook){
-      const o=file.rect||{x:0,y:0},a=originalXY(file,q),native=journal?await rawTiff(z,dest,i,file,g,q):'未勾选';
-      audit.push([index,g.name,t.uid,i+1,file.name,o.x,o.y,a.x,a.y,a.left,a.top,g.px,g.um,q.align?.method,q.align?.dx,q.align?.dy,native,q.outside?'是':'否']);
+      const o=file.rect||{x:0,y:0},a=originalXY(file,q),native=journal?await rawTiff(z,dest,i,file,g,q):'Unchecked';
+      audit.push([index,g.name,t.uid,i+1,file.name,o.x,o.y,a.x,a.y,a.left,a.top,g.px,g.um,q.align?.method,q.align?.dx,q.align?.dy,native,q.outside?'Yes':'No']);
       plain=journal||$('plain').checked||!+$('ruler').value?await png(c):null;
-      if($('plain').checked&&+$('ruler').value)await z.add(dest+'/原始裁图/'+name,plain);
+      if($('plain').checked&&+$('ruler').value)await z.add(dest+'/Original_crops/'+name,plain);
       if(journal)parts[i]=await embedPNG(plain)
      }
      scale(c,g);
      if(!onlyBook){
-      if(+$('ruler').value)await z.add(dest+'/标尺图/'+name,await png(c));
-      else await z.add(dest+'/原始裁图/'+name,plain)
+      if(+$('ruler').value)await z.add(dest+'/Scale_bars/'+name,await png(c));
+      else await z.add(dest+'/Original_crops/'+name,plain)
      }
      if(journal){
       const layer=cv(g.px);ctx(layer).drawImage(c,0,0);drawBox(ctx(layer),g,q,i,m);
-      await z.add(dest+'/标尺与识别框/'+name,await png(layer));layer.width=1
+      await z.add(dest+'/Scale_bars_and_boxes/'+name,await png(layer));layer.width=1
      }
      if(!onlyBook&&m&&m.poly&&m.poly.length){
       let measuredMask;
       if(m.overlapPixels>0){
-       if(!m.maskRLE)throw Error('缺少重叠区的实测掩膜，请重新分割。');
+       if(!m.maskRLE)throw Error('The measured mask is missing for an overlap. Resegment first.');
        const xy=originalXY(file,q);
        const relative=(runs,total)=>{
         let nPixels=0;
         const out=runs.map(([y,x,n])=>{
          y-=q.top;x-=q.left;
          if(!Number.isInteger(y)||!Number.isInteger(x)||!Number.isInteger(n)||n<1||x<0||x+n>g.px||y<0||y>=g.px)
-          throw Error('计量掩膜超出裁图，请核查边界。');
+          throw Error('Measured mask extends outside the crop. Check its boundaries.');
          nPixels+=n;return [y,x,n]
         });
-        if(nPixels!==total)throw Error('实测掩膜与计数不一致，已停止导出。');
+        if(nPixels!==total)throw Error('The mask and pixel count disagree. Export stopped.');
         return out
        };
        measuredMask={
-        coordinateSystem:'裁图左上角像素为 (0,0)。水平游程为 [行 y, 起列 x, 像素数 n]，含 x 至 x+n-1。加 originalOriginXY 得原图像素索引。',
-        originalOriginXY:[xy.left,xy.top],sizePx:[g.px,g.px],png:dest+'/实际计量掩膜/'+name,
-        legend:'白色及 included 为计入像素。excluded 已归邻球。轮廓核对图中青色填充为计入区域，红色为扣除区域，外线与多边形坐标保留原预测。',
+        coordinateSystem:'The top left pixel of the crop is (0,0). Each horizontal run is [row y, start column x, pixel count n], covering x to x+n-1. Add originalOriginXY to obtain source pixel indices.',
+        originalOriginXY:[xy.left,xy.top],sizePx:[g.px,g.px],png:dest+'/Measured_masks/'+name,
+        legend:'White pixels and included are counted. Pixels in excluded belong to neighboring objects. Cyan in the review overlay shows counted pixels and red shows excluded pixels. The outline and polygon coordinates preserve the original prediction.',
         included:relative(m.maskRLE.included,m.pixels),excluded:relative(m.maskRLE.excluded,m.overlapPixels)
        };
        const mask=cv(g.px),pen=ctx(mask);
@@ -3108,56 +3108,56 @@ async function exportJob(gs,onlyBook=false){
        pen.fillStyle='rgba(255,46,70,.87)';
        for(const [y,x,n] of measuredMask.excluded)pen.fillRect(x,y,n,1)
       }
-      await z.add(dest+'/轮廓核对/'+name,await png(check));check.width=1
+      await z.add(dest+'/Contour_review/'+name,await png(check));check.width=1
      }
      const annotation=labelFrame(c,g,r,i,q,m,true,false);
-     if(annotation.text!==title||annotation.d!==d)throw Error('图表读数不一致，已停止导出。');
+     if(annotation.text!==title||annotation.d!==d)throw Error('Chart and table values disagree. Export stopped.');
      if(!onlyBook)await z.add(pic,await png(c));
      res.photos[i]=await pictureJpeg(c);c.width=1
     }
    }
-   if(journal)for(const u of list){await z.add(u.dest+'/七日对照.svg',contactVector(g,u.r,u.parts));u.parts=null}
-   if(montage)for(const u of list){await z.add(u.dest+'/七日对照.png',await png(u.mont));u.mont.width=1;u.mont=null}
+   if(journal)for(const u of list){await z.add(u.dest+'/Series.svg',contactVector(g,u.r,u.parts));u.parts=null}
+   if(montage)for(const u of list){await z.add(u.dest+'/Series.png',await png(u.mont));u.mont.width=1;u.mont=null}
   }
-  if(!onlyBook&&$('zexport').checked){progress('绘制局部视野',g.name,.96*written/total);await exportZones(z,g,items[0].group)}
+  if(!onlyBook&&$('zexport').checked){progress('Rendering local fields',g.name,.96*written/total);await exportZones(z,g,items[0].group)}
  }
- progress('创建图文工作簿',written+' 张图 · '+results.length+' 个目标',.97);await delay(10);
+ progress('Creating illustrated workbook',written+' images · '+results.length+' objects',.97);await delay(10);
  const book=await makeBook(results.sort((a,b)=>a.sort-b.sort),leaderboard(gs));
- progress('完成图文工作簿',written+' 张图',.99);
- if(onlyBook){download(book,'微序3.8_单球七日图文.xlsx');return}
- await z.add('视野与时间.csv',inputAuditCSV(gs));
- await z.add('全轨迹逐帧.csv',allPointsCSV(gs));
- await z.add('人工操作日志.csv',reviewHistoryCSV(gs));
- await z.add('原图定位与居中记录.csv',csv(audit));
+ progress('Finishing workbook',written+' images',.99);
+ if(onlyBook){download(book,'LUAD-Organoid-3.8.1_Object_images.xlsx');return}
+ await z.add('Fields_and_times.csv',inputAuditCSV(gs));
+ await z.add('All_track_frames.csv',allPointsCSV(gs));
+ await z.add('Manual_edits.csv',reviewHistoryCSV(gs));
+ await z.add('Source_coordinates.csv',csv(audit));
  if(plan){
-  await z.add('拼接大图/共同视野.json',JSON.stringify({...plan,frames:gs.map(g=>({...plan.frames[groups.indexOf(g)],field:g.name,fieldIndex:groups.indexOf(g)+1})),scope:gs.map(g=>g.name),units:'px',inputs:scene.map(s=>({name:s.file.name,width:s.w,height:s.h}))},null,2));
-  for(let i=0;i<7;i++){const m=paintMap(i,true,gs);await z.add('拼接大图/定位_Day'+(i+1)+'.png',await png(m));m.width=1}
+  await z.add('Stitched_images/Common_field.json',JSON.stringify({...plan,frames:gs.map(g=>({...plan.frames[groups.indexOf(g)],field:g.name,fieldIndex:groups.indexOf(g)+1})),scope:gs.map(g=>g.name),units:'px',inputs:scene.map(s=>({name:s.file.name,width:s.w,height:s.h}))},null,2));
+  for(let i=0;i<7;i++){const m=paintMap(i,true,gs);await z.add('Stitched_images/Location_Day'+(i+1)+'.png',await png(m));m.width=1}
  }
- if(journal&&audit.slice(1).some(x=>!/^\d+ bit TIFF$/.test(x[16])))notice('部分输入没有原位深 TIFF。请查看 ZIP 中的“原图定位与居中记录”，并保留拍摄源文件。');
- await z.add('增长与对焦核查.csv',screeningCSV(gs));await z.add('全部候选排名.csv',csvBoard(gs));await z.add('单球七日生长.xlsx',book);await z.add('裁图与测量记录.csv',csv(records));
- await z.add('轮廓坐标.json',JSON.stringify(polys));
- await z.add('追踪参数.json',JSON.stringify({version:'微序 3.8 · '+algorithmLabel(),algorithm:algorithmLabel(),windowRule:'max(ceil(1000/umPerPx),ceil(3.6*trackingRadiusPx+8)), capped at source short side and 6000 px',doubleRim:'manual review required before selection',growthFilter:'D1<D2<D3<D4<D5<D6<D7',focusFloor:'max(0.23,0.6*median)',selectionScope:$('scope').value,topN:+$('amount').value,manualDiameter_um:'2 * umPerPx * sqrt(pixels / pi)',referenceRim:{rays:192,role:'QA only'},
+ if(journal&&audit.slice(1).some(x=>!/^\d+-bit TIFF$/.test(x[16])))notice('Native bit depth is unavailable for some inputs as TIFF. Open the ZIP and check Source_coordinates.csv. Keep the original files.');
+ await z.add('Growth_and_focus.csv',screeningCSV(gs));await z.add('Candidate_ranking.csv',csvBoard(gs));await z.add('Object_growth.xlsx',book);await z.add('Crops_and_measurements.csv',csv(records));
+ await z.add('Contours.json',JSON.stringify(polys));
+ await z.add('Tracking_parameters.json',JSON.stringify({version:'LUAD Organoid 3.8.1 · '+algorithmLabel(),algorithm:algorithmLabel(),windowRule:'max(ceil(1000/umPerPx),ceil(3.6*trackingRadiusPx+8)), capped at source short side and 6000 px',doubleRim:'manual review required before selection',growthFilter:'D1<D2<D3<D4<D5<D6<D7',focusFloor:'max(0.23,0.6*median)',selectionScope:$('scope').value,topN:+$('amount').value,manualDiameter_um:'2 * umPerPx * sqrt(pixels / pi)',referenceRim:{rays:192,role:'QA only'},
   ...(usingOuter()?{diameter_um:'2 * circle.r * umPerPx',outerFit:{rays:128,radiusRangeR0:[0.75,1.28],stepPx:0.25,gaussianSigmaPx:1.3,contrastOffsetPx:1.25,loss:'soft_l1',fScalePx:2,displayVertices:128,seed:'tracker or manually specified center',shapeWarning:{role:'advisory only',residualPx:'max(1.5,0.12*r)',edgeMin:'max(2,0.2*medianPeak)',rule:'12 consecutive weak, endpoint or outlying rays, or p90 residual above threshold'},guard:{minCoverage:.95,minContrast8bit:2,minSupport:.5,residualPx:4,maxCenterShiftR0:.5,radiusR0:[.70,1.32]}}}:
     {diameter_um:'2 * umPerPx * sqrt(pixels / pi)',model:'OrganoIDNetData PDAC StarDist (ONNX)',weightsSHA256:'8f74fd1e209c5ef35045c409656d882575c659ae4a8bcf9b6631670c3e156e17',inferenceScale:+$('mag').value,prob:0.6355569184777367,nms:.3}),order:'focus',manualSelection:gs.some(g=>g.manualSet),side_um:+$('side').value,padding:$('edge').value,fields:info},null,2));
- await z.add('读我.txt','七次直径按原值严格上升，单次清晰分须达到 23 分且不低于该球七次中位数的 60%。选图结果不代表全组平均生长。核查 CSV 包含未入选记录，统计表仅包含已选且通过核查的目标。\r\n原图定位与居中记录.csv 的坐标对应完整输入图。裁图与测量记录.csv 的中心与裁剪位置、sourceXY 使用局部视野坐标。originalXY 使用完整原图坐标。坐标原点为左上角，像素中心为半整数。精修仅移动裁剪窗口，不旋转和重采样。选择期刊导出后，原位深TIFF 保存可支持源图的整数样本，原始裁图 PNG 为无新增标记的 8 位显示像素。七日对照.svg 内嵌 PNG，方框和文字独立。识别框只用于定位，轮廓图供复核。透明补边、JPEG 压缩 TIFF 等不提供原位深 TIFF，请看居中记录。原文件与完整元数据请另存。\r\n请先解压到本地目录。打开“单球七日生长.xlsx”的“七日图像”页，按视野编号和目标 ID 查看同一个球的七天图片。直径标注目录为原像素尺寸的 PNG，Excel 中嵌入的是带标注的 JPEG 预览。图片记录导出时的结果，修改表格数值不会重绘图片。在微序中校正轮廓并重新导出，可同步更新表格与图片。\r\n左上角显示 Day、视野编号和目标 ID。'+exportMethodNote()+'青色轮廓为常规结果，橙色轮廓表示请复核。缺测图的角框仅指示跟踪位置。手描覆盖自动结果。七日对照上排是统一尺度裁图，下排以同一倍率显示中心区域；上下排均以各自标尺为准。无新增标尺图可能仍有原图的烧录标尺。透明补边无原始信息。\r\n输入顺序定义 Day 1–7，原采集时刻见 CSV。'+(usingOuter()?'拟合直径 = 2 × 像素标定 × 拟合半径（像素）。手描等效圆直径':'等效圆直径')+' = 2 × 像素标定 × √(轮廓内像素数/π)。相对值 = 当日直径 / Day 1 直径 × 100%，净变化为相对值减去 100%。测量在添加新标尺和文字前的像素上完成。图片显示至小数点后一位，工作簿和 CSV 用未舍入值计算。缺测留空，无首日读数时不计算相对值。\r\n完整入选要求七次均定位同一球，可裁图，清晰度合格且实测直径严格递增。缺测不插值。工作簿第六页列出排名。默认按全部合格球的七日清晰分降序，40% 第20百分位、25% 中位数、20% 最弱帧、15% 平均值。局部区圆环仅定位。不同视野的局部区编号及目标 ID 请与视野一起使用。请结合原始图像核查合并、遮挡、异常变化和失焦。原图左上角为裁剪坐标原点。增长与对焦核查表中的外缘拟合参考直径来自 192 条射线，仅供核查。'+(usingOuter()?'独立外缘拟合以 128 条射线逐帧拟合圆。轮廓坐标.json 中的 circle.x、circle.y 是局部视野的圆心坐标，circle.r 是原始像素单位的半径。128 个轮廓顶点仅用于显示。CSV 中的原图拟合圆心 X、Y 使用完整原图坐标。主测拟合半径、支持比例和原图拟合圆心仅在拟合成功时有值。圆周绝对残差 P90 和最长弱或偏离弧段仅提示核对形态，未触发也不能证明目标为圆。请勿把拟合圆径与手描等效径直接混为同一口径。':'StarDist 多边形用于显示，直径按栅格掩膜计算。归属邻球的重叠像素已扣除，数量见 overlapPixels。原模型来自 Kulkarni et al. OrganoIDNetData，doi:10.5281/zenodo.10643410，CC BY 4.0。PDAC 训练权重转为 ONNX，未重新训练。跨组织应用需要核查。'));
- progress('打包完成',written+' 张直径图',1);download(z.finish(),'微序3.8_图文结果_'+targets.length+'个目标.zip')
+ await z.add('README.txt','All seven unrounded diameters must strictly increase. Each sharpness score must be at least 23 points and at least 60% of the seven-frame median for this object. Selection does not estimate average growth. The review CSV includes unselected records. Summary statistics cover only selected objects that passed review.\r\nSource_coordinates.csv uses full-image coordinates. Crops_and_measurements.csv uses local coordinates for the center and crop position. The sourceXY field also uses local coordinates. originalXY uses full-image coordinates. The origin is at the top left and pixel centers have half-integer coordinates. Fine adjustment shifts the crop without rotation or resampling. For publication exports, native-depth TIFF preserves integer samples for supported images. Original_crops PNG files contain unannotated 8-bit display pixels. Series.svg embeds PNG with separate boxes and labels. Boxes mark locations. Check contours in the overlays. Transparent padding and JPEG compression in TIFF can prevent export at the native bit depth as TIFF. Check Source_coordinates.csv. Keep original files and metadata separately.\r\nExtract the archive locally. Open Object_growth.xlsx and use the Image series sheet. Match field and object ID to see the same object across seven days. Diameter_overlays contains full-resolution PNG images. The workbook contains annotated JPEG previews. Editing cells does not update the images. Correct contours in LUAD Organoid and export again to refresh images and tables.\r\nThe upper left shows Day, field and object ID. '+exportMethodNote()+' Cyan contours show routine results. Check orange contours. Corner marks on images with missing measurements indicate position only. Manual outlines override automatic results. The comparison panel shows equally scaled crops above and enlarged centers below. Read each row against its own scale bar. Unannotated crops may retain a source scale bar. Transparent padding contains no source pixels.\r\nInput order defines Day 1–7. Acquisition times are in the CSV. '+(usingOuter()?'Fitted diameter = 2 × pixel size × fitted radius in pixels. Manual equivalent diameter':'Equivalent diameter')+' = 2 × pixel size × √(measured pixels/π). Relative size = current diameter / Day 1 diameter × 100%. Net change is relative size minus 100%. Measurements use pixels before annotations. Images show one decimal place. The workbook and CSV use unrounded values. Missing values are blank. Relative size requires a day 1 measurement.\r\nSelection requires the same object in seven usable crops with adequate sharpness and strictly increasing diameters. Missing values are never interpolated. Sheet six lists rankings. By default, eligible objects are sorted by decreasing seven-day sharpness. The 20th percentile contributes 40%, the median 25%, the least sharp frame 20% and the mean 15%. Circles mark positions only. Pair region and object ID with the field. Check source images for mergers, occlusion, sudden changes and poor focus. The crop origin is the upper left of the source image. The reference diameter in the growth and focus review uses 192 rays for review only. '+(usingOuter()?'The independent outer-edge fit uses 128 rays to fit a circle in each frame. In Contours.json, circle.x and circle.y are local center coordinates. circle.r is the radius in source pixels. The 128 contour vertices are for display only. In the CSV, the fitted center (X, Y) uses full-image coordinates. Radius, support fraction and fitted center are reported only for successful fits. The absolute radial residual P90 and longest weak or outlying arc flag contours for review. Absence of a flag does not prove circularity. Analyze fitted and manually traced equivalent diameters separately.':'StarDist polygons are for display. Diameters use the rasterized mask after excluding overlap assigned to neighbors. See overlapPixels. Model from Kulkarni et al. OrganoIDNetData, doi:10.5281/zenodo.10643410, CC BY 4.0. PDAC weights were converted to ONNX without retraining. Check results carefully when applying the model to other tissues.'));
+ progress('Archive ready',written+' diameter overlays',1);download(z.finish(),'LUAD-Organoid-3.8.1_Results_'+targets.length+'_objects.zip')
 }
-$('exportFigures').onclick=()=>task('准备所选图片',separateFigures);
-$('save').onclick=()=>task('准备导出',()=>exportJob(groups));
-$('saveView').onclick=()=>task('准备导出',()=>exportJob([current()]));
-$('excel').onclick=()=>task('准备工作簿',()=>exportJob(groups,true));
+$('exportFigures').onclick=()=>task('Preparing selected images',separateFigures);
+$('save').onclick=()=>task('Preparing export',()=>exportJob(groups));
+$('saveView').onclick=()=>task('Preparing export',()=>exportJob([current()]));
+$('excel').onclick=()=>task('Preparing workbook',()=>exportJob(groups,true));
 
 let activeMeasurement=measurementKey();
 function changeMeasurement(){
  const key=measurementKey();
  $('mag').disabled=usingOuter();show('outerGuide',usingOuter());
- txt('autoSeg',usingOuter()?'重新拟合':'重新分割');
+ txt('autoSeg',usingOuter()?'Refit':'Resegment');
  if(key===activeMeasurement)return;
  if(groups.length)try{assertCurrent(groups)}catch(e){
   $('diameterMethod').value=activeMeasurement==='outer'?'outer':'star';
   if(activeMeasurement.startsWith('star:'))$('mag').value=activeMeasurement.split(':')[1];
-  $('mag').disabled=usingOuter();show('outerGuide',usingOuter());txt('autoSeg',usingOuter()?'重新拟合':'重新分割');
-  notice(e.message+' 算法和已有测量保持不变。');return
+  $('mag').disabled=usingOuter();show('outerGuide',usingOuter());txt('autoSeg',usingOuter()?'Refit':'Resegment');
+  notice(e.message+' The method and previous measurements are unchanged.');return
  }
  activeMeasurement=key;
  if(!groups.length)return;
@@ -3165,7 +3165,7 @@ function changeMeasurement(){
   delete tr.autoMasks;
   for(const pt of tr.points){
    const m=pt?.measure;
-   if(m&&m.method!=='手描轮廓'&&m.method!=='人工排除')delete pt.measure
+   if(m&&m.method!=='Manual outline'&&m.method!=='Manual exclusion')delete pt.measure
   }
  }
  for(const g of groups)for(const r of [...g.full,...g.weak])r.boxes.forEach((q,i)=>centerCrop(g,r,i));

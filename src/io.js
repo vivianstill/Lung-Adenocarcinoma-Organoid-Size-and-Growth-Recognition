@@ -1,14 +1,14 @@
 'use strict';
 // Shared TIFF strip/tile decompression
 const microTIFF=(()=>{
- function check(ok,why='TIFF 数据不完整'){if(!ok)throw Error(why)}
+ function check(ok,why='Incomplete TIFF data.'){if(!ok)throw Error(why)}
   // Each dictionary entry is a contiguous run of already emitted bytes in this strip.
   // Copy forward to support the LZW special case where the last byte overlaps the run.
   function lzw(src, dst, starts, lengths) {
     let ip=0, op=0, bits=0, nb=0, width=9, next=258, prev=-1, prevLen=0;
     while(op < dst.length) {
       while(nb < width) {
-        if(ip >= src.length) throw new Error('TIFF 的 LZW 数据截断');
+        if(ip >= src.length) throw new Error('Truncated LZW data in TIFF.');
         bits = (bits<<8) | src[ip++];
         nb += 8;
       }
@@ -50,7 +50,7 @@ const microTIFF=(()=>{
     check(op === dst.length);
   }
   async function inflate(src,dst) {
-    check(typeof DecompressionStream !== 'undefined','读压缩 TIFF 请更新 Edge 或 Chrome');
+    check(typeof DecompressionStream !== 'undefined','Update Edge or Chrome to read compressed TIFF files.');
     const reader = new Blob([src]).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
     let offset=0;
     try {
@@ -69,9 +69,9 @@ const microTIFF=(()=>{
 // Read original embedded image bytes lazily. XML is used only for layout and labels.
 async function readPptx(file) {
   const MiB = 1048576, decoder = new TextDecoder();
-  const bad = (message = 'PPTX 文件损坏或结构不受支持。请另存为普通 .pptx 后再试。') => { throw new Error(message); };
+  const bad = (message = 'Invalid or unsupported presentation. Save a standard .pptx file and try again.') => { throw new Error(message); };
   if (file.size < 22) bad();
-  if (file.size > 2048 * MiB) bad('PPTX 超过 2 GB。请按批次拆分后导入。');
+  if (file.size > 2048 * MiB) bad('The PPTX exceeds 2 GB. Split the presentation before import.');
   const view = async (offset, n) => {
     if (offset < 0 || n < 0 || offset + n > file.size) bad();
     return new DataView(await file.slice(offset, offset + n).arrayBuffer());
@@ -82,7 +82,7 @@ async function readPptx(file) {
   while (end >= 0 && (tail.getUint32(end, true) !== 0x06054b50 || end + 22 + tail.getUint16(end + 20, true) !== tailSize)) end--;
   if (end < 0 || tail.getUint32(end + 4, true)) bad();
   const count = tail.getUint16(end + 10, true), cdLen = tail.getUint32(end + 12, true), cdOff = tail.getUint32(end + 16, true);
-  if (count > 8192 || cdLen > 8 * MiB || cdOff + cdLen > file.size - tailSize + end) bad('PPTX 目录过大或使用了分卷、ZIP64 格式。请拆分后导入。');
+  if (count > 8192 || cdLen > 8 * MiB || cdOff + cdLen > file.size - tailSize + end) bad('PPTX directory too large or split/ZIP64 archive detected. Import smaller presentations.');
   const cd = await view(cdOff, cdLen), entries = new Map();
   let offset = 0, total = 0;
   for (let i = 0; i < count; i++) {
@@ -94,7 +94,7 @@ async function readPptx(file) {
     if (entries.has(path) || (u(8) & 1)) bad();
     const entry = {method:u(10), crc:v(16), packed:v(20), size:v(24), pos:v(42)};
     total += entry.size;
-    if (total > 3072 * MiB || entry.pos + entry.packed + 30 > cdOff) bad('PPTX 展开后过大或文件不完整。请分批导入。');
+    if (total > 3072 * MiB || entry.pos + entry.packed + 30 > cdOff) bad('PPTX data is incomplete or too large when unpacked. Import smaller batches.');
     entries.set(path, entry);
     offset += stride;
   }
@@ -204,7 +204,7 @@ async function readPptx(file) {
     if (pos !== dst.length || Math.ceil(bit/8) !== src.length) bad();
   }
   async function bytes(entry) {
-    if (!entry || entry.size > 256 * MiB) bad('PPTX 内单张图片不能超过 256 MB。');
+    if (!entry || entry.size > 256 * MiB) bad('Each image in a PPTX must be 256 MB or smaller.');
     if (!entry.start) {
       const h = await view(entry.pos, 30);
       if (h.getUint32(0, true) !== 0x04034b50 || h.getUint16(8, true) !== entry.method) bad();
@@ -237,10 +237,10 @@ async function readPptx(file) {
           if (pos !== entry.size) bad();
         } finally { await reader.cancel().catch(() => {}); }
       }
-    } else bad('该 PPTX 的压缩方式不受支持。请用 PowerPoint 另存后重试。');
+    } else bad('Unsupported PPTX compression. Save a copy with PowerPoint and retry.');
     let crc = -1;
     for (let i = 0; i < data.length; i++) crc = crcTable[(crc ^ data[i]) & 255] ^ (crc >>> 8);
-    if ((~crc >>> 0) !== entry.crc) bad('PPTX 内部数据校验失败。请检查原文件。');
+    if ((~crc >>> 0) !== entry.crc) bad('PPTX integrity check failed. Check the original file.');
     return data.buffer;
   }
   let xmlBudget = 64 * MiB;
@@ -278,9 +278,9 @@ async function readPptx(file) {
   }
   const mainPath = 'ppt/presentation.xml', slides = await rels(mainPath, 'slide');
   const agenda = all(await xml(mainPath), 'sldId').map(e => slides.get(rid(e, 'id'))).filter(Boolean);
-  if (agenda.length > 256) bad('PPTX 页数超过 256 页。请拆分后导入。');
+  if (agenda.length > 256) bad('More than 256 slides. Split the presentation before import.');
   const clean = text => text.replace(/[\x00-\x1f<>:"/\\|?*\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 64);
-  const isTime = s => /^(?:(?:day|d|h|t)\s*[-_]?\s*\d+(?:\.\d+)?|第?\s*\d+(?:\.\d+)?\s*(?:天|日|小时|h|d|hr|hrs|min|days?)|\d{4}[-.]\d{1,2}[-.]\d{1,2})$/i.test(s);
+  const isTime = s => /^(?:(?:day|d|h|t)\s*[-_]?\s*\d+(?:\.\d+)?|\u7b2c?\s*\d+(?:\.\d+)?\s*(?:\u5929|\u65e5|\u5c0f\u65f6|h|d|hr|hrs|min|days?)|\d{4}[-.]\d{1,2}[-.]\d{1,2})$/i.test(s);
   const groups = [];
   let mediaBudget = 3072 * MiB, shapes = 0;
   for (let page = 0; page < agenda.length; page++) {
@@ -294,7 +294,7 @@ async function readPptx(file) {
       for (const item of el.children) {
         const tag = item.localName;
         if (!['pic','sp','grpSp'].includes(tag)) continue;
-        if (++shapes > 6000) bad('PPTX 对象过多。请按页拆分后导入。');
+        if (++shapes > 6000) bad('Too many PPTX objects. Import fewer slides at a time.');
         const xf = child(child(item, tag === 'grpSp' ? 'grpSpPr' : 'spPr'), 'xfrm');
         const off = child(xf, 'off'), ext = child(xf, 'ext');
         if (!off || !ext) {
@@ -318,7 +318,7 @@ async function readPptx(file) {
           const media = images.get(rid(all(item, 'blip')[0], 'embed'));
           if (!media || !/\.(?:tiff?|btf|tf8|bigtiff|png|jpe?g|bmp|webp)$/i.test(media)) continue;
           const e = entries.get(media);
-          if (e.size > 256 * MiB || (mediaBudget -= e.size) < 0) bad('PPTX 图片超过处理上限。请分批导入。');
+          if (e.size > 256 * MiB || (mediaBudget -= e.size) < 0) bad('PPTX images exceed the processing limit. Import smaller batches.');
           const name = clean(media.split('/').pop());
           pics.push({...box, file:{name, inPptx:true, size:e.size, arrayBuffer:() => bytes(e)}});
         }
@@ -354,7 +354,7 @@ async function readPptx(file) {
         const candidate = nearest(times, along, p[along]);
         return candidate && Math.abs(candidate[along] - p[along]) < step * 0.5 ? candidate.text : '';
       });
-      const title = nearest(heads, across, row.pos)?.text || '视野';
+      const title = nearest(heads, across, row.pos)?.text || 'Field';
       const number = (occurrences.get(title) || 0) + 1;
       occurrences.set(title, number);
       const name = (agenda.length > 1 ? 'P' + (page+1) + ' · ' : '') + title + ' ' + String(number).padStart(2, '0');
@@ -362,7 +362,7 @@ async function readPptx(file) {
       groups.push({name, files:row.members.map(p => p.file), labels:labels.every(Boolean) && new Set(labels).size === labels.length ? labels : []});
     }
   }
-  if (!groups.length) bad('未发现可读取的内嵌照片。请直接选择原始 TIFF、PNG 或 JPEG。');
+  if (!groups.length) bad('No readable embedded images. Select the original TIFF, PNG or JPEG files.');
   return groups;
 }
 
@@ -380,21 +380,21 @@ class LocalZip {
     this.size = this.dirSize = this.pending = 0;
   }
   async add(path, data) {
-    if (this.archive || this.failed) throw new Error('请重新创建压缩包。');
+    if (this.archive || this.failed) throw new Error('Create a new archive.');
     path = String(path).replace(/\\/g, '/');
     if (/[\x00-\x1F]/.test(path) || path.split('/').some(p => !p || p === '.' || p === '..') || /^[a-z]:/i.test(path))
-      throw new Error('无效的 ZIP 文件名 ' + path);
-    if (this.names.has(path)) throw new Error('压缩包中有重复文件名 ' + path);
+      throw new Error('Invalid ZIP filename: ' + path);
+    if (this.names.has(path)) throw new Error('Duplicate filename in archive: ' + path);
     const name = new TextEncoder().encode(path);
-    if (name.length > 65535) throw new Error('ZIP 文件名太长，请缩短视野名称。');
+    if (name.length > 65535) throw new Error('ZIP filename too long. Shorten the field name.');
     if (!(data instanceof Blob || data instanceof Uint8Array || typeof data === 'string'))
-      throw new TypeError('ZIP 仅支持 Blob、Uint8Array 或字符串。');
+      throw new TypeError('ZIP data must be a Blob, Uint8Array or string.');
     const body = data instanceof Blob ? data : new Blob([data]);
     const index = this.directory.length, offset = this.size;
     const next = offset + 30 + name.length + body.size;
     const dirSize = this.dirSize + 46 + name.length;
     if (index >= 65534 || next + dirSize + 22 >= 0xffffffff)
-      throw new Error('已达到 ZIP32 容量上限（约 4 GB 或 65,534 个文件），请减少勾选数量，分批导出。');
+      throw new Error('ZIP32 limit reached (about 4 GB or 65,534 files). Export smaller batches.');
     this.names.add(path);
     this.size = next;
     this.dirSize = dirSize;
@@ -436,7 +436,7 @@ class LocalZip {
   }
   finish() {
     if (this.archive) return this.archive;
-    if (this.failed || this.pending) throw new Error('有文件尚未写入，无法完成打包。');
+    if (this.failed || this.pending) throw new Error('Cannot finalize the archive while files are pending.');
     const end = new DataView(new ArrayBuffer(22));
     end.setUint32(0, 0x06054b50, true);
     end.setUint16(8, this.directory.length, true);

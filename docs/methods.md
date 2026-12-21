@@ -1,63 +1,67 @@
-# 从位置到直径
+# From a tracked position to an organoid diameter
 
-[返回首页](../README.md) · [复现实验](validation.md)
+[Project overview](../README.md) · [Validation](validation.md) · [ImageJ comparison](rings.md)
 
-七次成像可以跨越不等的时间间隔。这里用 D1 到 D7 表示采集顺序。下文主要描述顶部七图模块，具体入口为 [seven.js](../src/seven.js)。
+The seven frames D1–D7 are ordered observations. The interval between images can vary. This guide describes the [seven-frame panel](../src/seven.js) unless stated otherwise.
 
-## 1. 建立对应位置
+## 1. Locate and review the same target
 
-每张图都需要独立的像素间距 `s`，单位为 µm/px。程序校验物理宽高与长宽比，允许偏差 0.1%。尺寸相容只说明物理范围可能相同，仍须辨认视野地标。单张最多 2000 万像素，每边最多 10000 像素，七张合计最多 7000 万像素。纯图需无透明补边、无动画和 EXIF 区块。完全相同的文件会按 SHA-256 拦截。
+Calibrate every frame in micrometres per pixel. Physical width, height and aspect ratio must agree within 0.1%. Check landmarks to confirm the field. The panel accepts opaque 8-bit grayscale or RGB PNGs without animation, transparent padding or EXIF chunks. The limits are 20 megapixels per frame, 10,000 pixels per side and 70 megapixels in total. File hashes detect byte-identical duplicates.
 
-[追踪模块](../src/tracking.js)把七帧映射到共同采样尺度，先在原始对比度图中找对应，再用去除慢变背景的局部对比副本补查。检查目标中心纹理、共同局部区域和六对正反向匹配，辅助通道的对焦分回到原始图计算。对重合的轨迹只保留一个候选。
+The [tracker](../src/tracking.js) works on copies at common sampling. A first pass uses the original contrast. A second uses a local contrast image with slow background variation removed. Candidate tracks are checked for central texture, regional consistency and forward–backward agreement across six adjacent pairs. Focus for the second pass is assessed on the original contrast data. Overlapping tracks are reconciled within a field.
 
-| 位置等级 | 证据 | 使用方式 |
+| Position grade | Evidence | What to check |
 |---|---|---|
-| I | 七帧追踪通过，六对相邻图中至少四对另有周围纹理支持 | 核实同一单体的完整轮廓 |
-| II | 追踪通过，周围纹理支持较少 | 优先核对邻球、移动和相似区域 |
-| III | 缺帧、配准或反查证据不足，或与其他轨迹重合 | 只留在全轨迹记录，不计算直径 |
+| I | Seven positions pass the checks and at least four of six pairs also have neighborhood support | Confirm that the outline belongs to one whole organoid |
+| II | Seven positions pass, with less neighborhood support | Check for neighboring objects, drift and regions with similar texture |
+| III | Insufficient evidence, missing positions or a duplicate track | Inspect the audit table. No diameter is assigned |
 
-两个测量分支都取用追踪中心与初始半径。局部分析窗边长取 `max(ceil(1000/s), ceil(3.6r₀+8))` 像素，受输入图短边和 6000 像素上限约束。分析窗与最终裁图分开。出图范围仍可能改变截断判断和筛选结果。
+A location can remain stable on the edge of a cluster. Position grades do not establish identity. Compare the original images across all seven frames. Check separately for duplicate organoids across fields.
 
-## 2. 用 StarDist 计算面积等效圆直径
+Both measurement branches start from a tracked position and estimated radius `r₀`. They operate on unmarked input pixels. The analysis window is `max(ceil(1000/s), ceil(3.6r₀+8))` pixels across, limited by the shorter side and 6,000 pixels. The exported crop is separate. Its size can affect clipping checks and selection.
 
-[浏览器推理代码](../src/stardist.worker.js)和[模型说明](../THIRD_PARTY.md)给出了版本、来源及变换。
+## 2. Measure an area-equivalent diameter with StarDist
 
-1. 取未添加标尺的窗口，转换为单通道亮度并按窗口最大值归一化。顶部模块按 `s ≤ 0.6`、`0.6 < s ≤ 1.3`、`s > 1.3` 依次使用 0.25×、0.5×、1× 推理。大窗取带上下文的中心区域。很小的目标可能因下采样而漏检。
-2. 使用 U-Net 主干的 StarDist 模型，每隔两个像素预测对象得分和 32 条射线的长度。候选门槛为 `0.6355569184777367`。按得分做非极大值抑制，重叠比例使用交集面积除以两者中的较小面积，门槛为 `0.3`。这与交并比 IoU 的定义不同。
-3. 在原图坐标系分配实例像素，保留高分实例对重叠像素的归属。若目标点没有覆盖或处在歧义重叠区，记录失败。面积少于 100 px²、中心偏移或相对初始尺寸超出检查范围时也会拦截。
-4. 对有效实例按 `D = 2s√(N/π)` 计算直径。`N` 取 `measurement.pixels`。有重叠扣除时，`maskRLE.included` 和 `excluded` 保存逐行区间，依次为行号、起始列和像素数。直接求显示多边形面积可能得出不同结果。
+See [inference and postprocessing](../src/stardist.worker.js), [worker management](../src/inference.js) and [model provenance](../THIRD_PARTY.md).
 
-星凸表示可以描述偏离圆形的轮廓。深凹、复杂分叶、组织来源、物镜和成像条件都会影响结果。浏览器版的窗口选择、边界处理及多边形相交计算可能与 Python 实现存在差异。
+1. Convert the analysis window to grayscale and normalize by its maximum intensity. For `s ≤ 0.6`, `0.6 < s ≤ 1.3` and `s > 1.3` µm/px, the seven-frame panel uses 0.25×, 0.5× and 1× inference respectively. Large windows use a center region with context. Downsampling can obscure small objects.
+2. A U-Net-based StarDist model predicts an object score and 32 radial distances on a grid with stride 2. The score threshold is `0.6355569184777367`. Non-maximum suppression uses a threshold of `0.3` on intersection area divided by the smaller polygon area. This is distinct from intersection over union.
+3. Assign pixels on the original sampling grid. Higher-scoring instances take precedence in overlaps. The outline must cover the tracked point. The software rejects ambiguous overlap at that point, masks below 100 pixels and large discrepancies in position or estimated extent.
+4. Calculate `D = 2s√(N/π)` from `measurement.pixels`. When pixels are assigned to a neighbor, the export includes `maskRLE.included` and `maskRLE.excluded`. Each run is a row, starting column and length in zero-based pixel coordinates. Computing the area of the displayed polygon alone can miss the overlap correction.
 
-## 3. 用独立外缘计算拟合圆径
+The [OrganoIDNetData](https://doi.org/10.5281/zenodo.10643410) weights were pretrained on PDAC organoids. The conversion to ONNX involved no retraining. Validate the model on independent, representative LUAD images before relying on measurements. Deep concavities, occlusions, tissue origin and acquisition settings can all affect segmentation. Window selection and polygon processing may differ from the upstream Python implementation.
 
-[outerFit 与 measureOuter](../src/measurement.js)不调用 StarDist。每帧从原始输入重新求解。上一帧的直径和变化方向不参与圆拟合。
+## 3. Measure a fitted outer diameter
 
-1. 对追踪中心附近的灰度窗口做高斯平滑，σ 为 1.3 px。
-2. 从追踪中心沿 128 个等角方向，在 `[0.75r₀, 1.28r₀)` 内以 0.25 px 步长搜索。每个方向选取 `I(ρ+1.25) − I(ρ−1.25)` 最大处。这个定义偏好由暗到亮的外缘。
-3. 对边缘点联合估计圆心和半径。用每点到圆心的距离减半径作为残差，通过 soft-L1 损失降低离群方向的影响，尺度为 2 px。
-4. 外缘采样覆盖率须达到 95%，对比度至少 2，拟合支持比例至少 50%。拟合中心偏移超过 `0.5r₀`、半径超出 `[0.70r₀, 1.32r₀]` 或触及分析边界时，读数留空。支持比例衡量边缘点与拟合圆的接近程度，不能当作准确率。
-5. 按 `D = 2sr` 计算拟合直径，`r` 取 `measurement.circle.r`。下方工作台复核册另有 192 方向的参考外缘，仅用作视觉核对。
+The [independent outer-edge method](../src/measurement.js) uses no neural network. Each frame gets a fresh fit. Neither previous diameters nor their direction of change enter the fit.
 
-## 4. 复核再解释变化
+1. Smooth the grayscale window with a Gaussian filter, σ = 1.3 px.
+2. Sample 128 evenly spaced rays. Along each ray search from `0.75r₀` up to, but excluding, `1.28r₀` in 0.25 px steps. Select the largest intensity rise `I(ρ + 1.25) − I(ρ − 1.25)`. A dark wall facing brighter medium fits this assumption.
+3. Estimate the circle center and radius together. The residual is the distance to the center minus the fitted radius. A soft-L1 loss with a scale of 2 px limits the influence of outlying directions.
+4. Require at least 95% sampling coverage, contrast of at least 2 grayscale levels and fit support of at least 50%. Reject center shifts greater than `0.5r₀`, radii outside `[0.70r₀, 1.32r₀]` and circles that contact the analysis boundary. Fit support describes agreement with sampled edges. It cannot estimate measurement accuracy.
+5. Calculate `D = 2sr` using `measurement.circle.r` in pixels. A separate 192-ray reference rim in the lower workbench is for visual review only.
 
-| 轮廓等级 | 含义 |
+Check double rims, out-of-focus boundaries, touching objects and buds. A robust circle can still follow the wrong rim when several directions contain competing gradients. Agree in advance whether protrusions belong to the measured outline. Use segmentation or manual tracing when a circle poorly represents the object. Manual outlines produce an area-equivalent diameter.
+
+## 4. Review quality and interpret changes
+
+| Contour grade | Interpretation |
 |---|---|
-| Q1 | 七帧可读，软件未提出额外提醒 |
-| Q2 | 七帧可读，存在形态、初筛或变化幅度等提醒 |
-| Q3 | 低清晰度、缺测、疑似双层边缘待核或裁窗截断，仅供诊断 |
+| Q1 | Seven readings with no software warning |
+| Q2 | Seven readings with a shape, initial screening or other warning |
+| Q3 | Low sharpness, a missing reading, a double rim requiring review or a clipped crop. For review only |
 
-默认保留 Q1、Q2，按清晰度排序。**全部已定位**可查看位置 I、II 中的 Q3，但不会导出 Q3 的单体图片或曲线。严格递增模式额外要求六段的未舍入读数均上升。请保留全轨迹表，排序和筛选不能替代研究设计中的纳入标准。
+The default panel ranks Q1 and Q2 tracks by sharpness. **All located tracks** also shows Q3 at positions I or II. Q3 does not produce individual image sets or curves. The strictly increasing filter requires all six changes to be positive using unrounded readings. Preserve the complete audit table and avoid drawing group-level conclusions from a selected gallery.
 
-| 量 | 计算式 |
+| Output | Formula |
 |---|---|
-| 相对 D1 的百分比 | `100 × Dᵢ / D₁` |
-| 相对 D1 的净变化百分比 | `100 × (Dᵢ / D₁ − 1)` |
-| 相邻变化百分比 | `100 × (Dᵢ / Dᵢ₋₁ − 1)` |
-| 折合 24 h 的变化百分比 | `100 × [(Dᵢ / Dᵢ₋₁)^(24/Δh) − 1]` |
+| Relative to D1 (%) | `100 × Dᵢ / D₁` |
+| Net change from D1 (%) | `100 × (Dᵢ / D₁ − 1)` |
+| Change since the previous frame (%) | `100 × (Dᵢ / Dᵢ₋₁ − 1)` |
+| Equivalent 24-hour change (%) | `100 × [(Dᵢ / Dᵢ₋₁)^(24/Δh) − 1]` |
 
-最后一项按恒定比例变化换算。缺少对应时间或读数时留空，不插值。举例而言，48 小时内直径从 100 变为 121 µm，相邻变化为 21%，折合 24 小时为 10%。单帧直径、轨迹和生物学重复属于不同层级，统计前需依据实际实验单位处理重复。
+The last expression assumes a constant proportional rate within an interval. A diameter increase from 100 to 121 µm over 48 hours corresponds to a 21% interval change or 10% per 24 hours. Missing readings and unavailable time intervals stay blank. Check timestamps and define biological replicates before group comparisons.
 
-## 5. 如何在自己的样本上核对
+## 5. Evaluate a local dataset
 
-预先约定外层亮环、空腔、突起和相接目标的处理方式。按样本或视野分开调参与评价数据，覆盖亮度、倍率、密度和形态差异。使用独立人工描边核对掩膜、位置和跨帧身份。可以用 ImageJ 的 Area 换算等效径，另行报告圆拟合误差、漏测比例、身份切换与各类复核原因。只在可读轨迹中比较会遗漏难例。
+Define the boundary policy for lumens, bright rims, budding and contact. Separate tuning and evaluation by sample or field. Include images spanning the relevant magnifications, focus conditions, densities and morphologies. Compare against independent manual annotations using matched calibration and measurement definitions. Report missing readings and identity switches alongside contour agreement and diameter errors. Evaluating only the easiest complete tracks can conceal failure modes.

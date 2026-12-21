@@ -5,7 +5,7 @@ import html
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-TARGET = ROOT / "dist/Weixu-3.8.0.html"
+TARGET = ROOT / "dist/LUAD-Organoid-3.8.1.html"
 SCRIPTS = ("io", "tracking", "inference", "measurement", "workbench", "seven")
 ASSETS = {
     "models/organoidnet-pdac.onnx": "c8e6e8816c314e7809f822f39a44b2372df82e15848761f3a54ca95a9811baf0",

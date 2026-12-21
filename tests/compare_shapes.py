@@ -5,7 +5,7 @@ import statistics
 import sys
 from pathlib import Path
 
-from check_exports import CIRCLES, SCALE, close, read_weixu, reference
+from check_exports import CIRCLES, SCALE, close, read_luad, reference
 
 
 def imagej(path):
@@ -20,7 +20,7 @@ def imagej(path):
             close(row["diameter"], diameter)
             key = day, i
             # A background component's centroid can fall near a real object.
-            # Reject gross size mismatches rather than reporting that as a diameter.
+            # Reject matches with implausible diameters.
             if distance >= 6 or not .5 <= diameter / reference(key) <= 2:
                 rejected.append(row)
                 continue
@@ -37,8 +37,8 @@ def compare(root):
         for scene in ("lumen", "gradient"):
             print(scene)
             folder = root / scene
-            pos, outer = read_weixu(folder, "outer", folder / "png")
-            other, star = read_weixu(folder, "star", folder / "png")
+            pos, outer = read_luad(folder, "outer", folder / "png")
+            other, star = read_luad(folder, "star", folder / "png")
             assert pos == other
             tables = [outer, star]
             for method in ("imagej", "filled", "corrected"):
